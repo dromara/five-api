@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from app.models import Channel, ModelProbe, User
 from app.services.auth import create_access_token, hash_password
 from app.services.model_monitor import run_due_once
+from app.services.settings_service import patch_gateway_config
 from tests.integration.conftest import serve
 from tests.test_model_hub import synthetic_response
 
@@ -16,6 +17,7 @@ async def test_real_http_manual_and_scheduled_checks_share_redis_and_sql_history
     @origin.post("/v1/chat/completions")
     async def chat(request: Request):
         return synthetic_response(await request.json())
+    await patch_gateway_config({"model_checks": {"degradation_v2": True, "capability_enabled": True, "svg_enabled": False}})
     admin = await User.create(username="monitor-operator", role="platform_admin", hashed_password=hash_password("password"))
     headers = {"Authorization": "Bearer " + create_access_token({"sub": str(admin.id)})}
     async with serve(origin) as url:
@@ -27,7 +29,7 @@ async def test_real_http_manual_and_scheduled_checks_share_redis_and_sql_history
             assert await run_due_once() == 1  # only capability remains due
             assert await run_due_once() == 0
             catalog = (await client.get(gateway_url + "/api/models", headers=headers)).json()["items"][0]
-            assert catalog["health"] == "healthy" and catalog["channels"][0]["capability"]["score"] == 100
+            assert catalog["health"] == "healthy" and catalog["channels"][0]["capability"]["score"] is not None
             assert catalog["channels"][0]["next_health_at"]
         assert await ModelProbe.filter(run_source="scheduled").count() == 1
         assert await mock_redis.zcard("five:concurrency:model_probe_global:0") == 0

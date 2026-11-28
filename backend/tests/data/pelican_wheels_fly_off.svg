@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <style>
+      @keyframes pedalLeft {
+        0%, 100% { transform: rotate(0deg); }
+        25% { transform: rotate(120deg); }
+        50% { transform: rotate(240deg); }
+        75% { transform: rotate(120deg); }
+      }
+      @keyframes pedalRight {
+        0%, 100% { transform: rotate(180deg); }
+        25% { transform: rotate(300deg); }
+        50% { transform: rotate(60deg); }
+        75% { transform: rotate(300deg); }
+      }
+      @keyframes wheelSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-2px); }
+      }
+      @keyframes wingFlap {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-10deg); }
+      }
+      @keyframes tailWag {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(5deg); }
+      }
+      @keyframes sceneMove {
+        from { transform: translateX(0); }
+        to { transform: translateX(-60px); }
+      }
+      @keyframes blink {
+        0%, 90%, 100% { transform: scaleY(1); }
+        95% { transform: scaleY(0.1); }
+      }
+    </style>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="800" height="500" fill="#87CEEB"/>
+  <!-- 地面 -->
+  <rect y="400" width="800" height="100" fill="#7CB342"/>
+  <rect y="400" width="800" height="5" fill="#558B2F"/>
+
+  <!-- 太阳 -->
+  <circle cx="680" cy="80" r="50" fill="#FFD54F" opacity="0.9"/>
+  <circle cx="680" cy="80" r="60" fill="#FFD54F" opacity="0.3"/>
+
+  <!-- 云朵 -->
+  <g>
+    <ellipse cx="150" cy="70" rx="50" ry="25" fill="white" opacity="0.8"/>
+    <ellipse cx="190" cy="60" rx="40" ry="20" fill="white" opacity="0.8"/>
+    <ellipse cx="120" cy="65" rx="35" ry="18" fill="white" opacity="0.8"/>
+  </g>
+  <g>
+    <ellipse cx="500" cy="50" rx="45" ry="22" fill="white" opacity="0.7"/>
+    <ellipse cx="540" cy="42" rx="35" ry="18" fill="white" opacity="0.7"/>
+    <ellipse cx="470" cy="45" rx="30" ry="15" fill="white" opacity="0.7"/>
+  </g>
+
+  <!-- 自行车组 -->
+  <g transform="translate(350, 290)">
+    <animateTransform attributeName="transform" type="translate" values="350,290;344,290;350,290" dur="0.6s" repeatCount="indefinite"/>
+
+    <!-- 后轮 -->
+    <g transform="translate(-80, 110)">
+      <animateTransform attributeName="transform" type="rotate" from="0 -80 110" to="360 -80 110" dur="1s" repeatCount="indefinite"/>
+      <circle cx="0" cy="0" r="45" fill="none" stroke="#333" stroke-width="6"/>
+      <circle cx="0" cy="0" r="8" fill="#666"/>
+      <!-- 辐条 -->
+      <line x1="0" y1="0" x2="0" y2="-45" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="45" y2="0" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="0" y2="45" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-45" y2="0" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="32" y2="-32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-32" y2="32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="32" y2="32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-32" y2="-32" stroke="#999" stroke-width="2"/>
+    </g>
+
+    <!-- 前轮 -->
+    <g transform="translate(80, 110)">
+      <animateTransform attributeName="transform" type="rotate" from="0 80 110" to="360 80 110" dur="1s" repeatCount="indefinite"/>
+      <circle cx="0" cy="0" r="45" fill="none" stroke="#333" stroke-width="6"/>
+      <circle cx="0" cy="0" r="8" fill="#666"/>
+      <line x1="0" y1="0" x2="0" y2="-45" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="45" y2="0" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="0" y2="45" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-45" y2="0" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="32" y2="-32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-32" y2="32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="32" y2="32" stroke="#999" stroke-width="2"/>
+      <line x1="0" y1="0" x2="-32" y2="-32" stroke="#999" stroke-width="2"/>
+    </g>
+
+    <!-- 车架 -->
+    <line x1="-80" y1="110" x2="0" y2="60" stroke="#E53935" stroke-width="6" stroke-linecap="round"/>
+    <line x1="-80" y1="110" x2="0" y2="110" stroke="#E53935" stroke-width="6" stroke-linecap="round"/>
+    <line x1="0" y1="60" x2="80" y2="110" stroke="#E53935" stroke-width="6" stroke-linecap="round"/>
+    <line x1="0" y1="60" x2="0" y2="110" stroke="#E53935" stroke-width="5" stroke-linecap="round"/>
+    <line x1="0" y1="60" x2="-40" y2="40" stroke="#E53935" stroke-width="5" stroke-linecap="round"/>
+    <!-- 后座架 -->
+    <line x1="-80" y1="110" x2="-20" y2="95" stroke="#E53935" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- 链条齿轮 -->
+    <circle cx="0" cy="110" r="15" fill="none" stroke="#555" stroke-width="4"/>
+    <circle cx="0" cy="110" r="5" fill="#555"/>
+
+    <!-- 车座 -->
+    <ellipse cx="-10" cy="55" rx="18" ry="6" fill="#333"/>
+    <line x1="-10" y1="55" x2="0" y2="60" stroke="#555" stroke-width="4"/>
+
+    <!-- 车把 -->
+    <line x1="40" y1="35" x2="80" y2="40" stroke="#555" stroke-width="4" stroke-linecap="round"/>
+    <line x1="80" y1="40" x2="80" y2="55" stroke="#555" stroke-width="3" stroke-linecap="round"/>
+    <line x1="60" y1="30" x2="80" y2="40" stroke="#555" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- 踏板曲柄 -->
+    <g>
+      <animateTransform attributeName="transform" type="rotate" from="0 0 110" to="360 0 110" dur="1s" repeatCount="indefinite"/>
+      <!-- 左踏板 -->
+      <line x1="0" y1="110" x2="-15" y2="135" stroke="#555" stroke-width="4"/>
+      <rect x="-25" y="133" width="20" height="6" rx="2" fill="#444"/>
+      <!-- 右踏板 -->
+      <line x1="0" y1="110" x2="15" y2="85" stroke="#555" stroke-width="4"/>
+      <rect x="5" y="83" width="20" height="6" rx="2" fill="#444"/>
+    </g>
+
+    <!-- === 鹈鹕身体 === -->
+    <g transform="translate(0, 30)">
+      <animateTransform attributeName="transform" type="translate" values="0,30;0,28;0,30" dur="0.6s" repeatCount="indefinite"/>
+
+      <!-- 身体 -->
+      <ellipse cx="-15" cy="10" rx="45" ry="35" fill="#F5F5F5"/>
+      <ellipse cx="-15" cy="10" rx="42" ry="33" fill="#FAFAFA"/>
+
+      <!-- 翅膀 -->
+      <g transform="translate(-30, 0)">
+        <animateTransform attributeName="transform" type="rotate" values="0,-30,0;15,-30,0;0,-30,0" dur="0.8s" repeatCount="indefinite"/>
+        <ellipse cx="-25" cy="5" rx="35" ry="18" fill="#E0E0E0" transform="rotate(-15,-25,5)"/>
+        <ellipse cx="-25" cy="5" rx="33" ry="16" fill="#EEEEEE" transform="rotate(-15,-25,5)"/>
+        <!-- 飞羽 -->
+        <path d="M-55,5 Q-60,-5 -50,-10" stroke="#BDBDBD" stroke-width="2" fill="none"/>
+        <path d="M-52,10 Q-58,2 -48,-3" stroke="#BDBDBD" stroke-width="2" fill="none"/>
+        <path d="M-48,15 Q-54,8 -44,3" stroke="#BDBDBD" stroke-width="2" fill="none"/>
+      </g>
+
+      <!-- 尾羽 -->
+      <g transform="translate(-55, 5)">
+        <animateTransform attributeName="transform" type="rotate" values="0,-55,5;8,-55,5;0,-55,5" dur="0.8s" repeatCount="indefinite"/>
+        <ellipse cx="-15" cy="0" rx="18" ry="8" fill="#E0E0E0" transform="rotate(-20,-15,0)"/>
+        <ellipse cx="-18" cy="-3" rx="15" ry="6" fill="#D0D0D0" transform="rotate(-10,-18,-3)"/>
+      </g>
+
+      <!-- 脖子 -->
+      <path d="M10,-20 Q15,-50 5,-70 Q0,-80 5,-85" stroke="#F5F5F5" stroke-width="18" fill="none" stroke-linecap="round"/>
+      <path d="M10,-20 Q15,-50 5,-70 Q0,-80 5,-85" stroke="#FAFAFA" stroke-width="14" fill="none" stroke-linecap="round"/>
+
+      <!-- 头 -->
+      <ellipse cx="8" cy="-90" rx="20" ry="18" fill="#FAFAFA"/>
+
+      <!-- 眼睛 -->
+      <g transform="translate(14, -93)">
+        <animateTransform attributeName="transform" type="scale" values="1,1;1,1;1,1;1,0.1;1,1" dur="3s" repeatCount="indefinite"/>
+        <circle cx="0" cy="0" r="4" fill="#333"/>
+        <circle cx="1" cy="-1" r="1.5" fill="white"/>
+      </g>
+
+      <!-- 大嘴（喙） -->
+      <g>
+        <!-- 上喙 -->
+        <path d="M20,-92 Q45,-95 65,-75 Q60,-70 55,-68 Q38,-78 22,-82 Z" fill="#F9A825"/>
+        <path d="M20,-92 Q45,-95 65,-75 Q60,-70 55,-68 Q38,-78 22,-82 Z" fill="#F9A825" stroke="#E65100" stroke-width="1"/>
+        <!-- 下喙（喉囊） -->
+        <path d="M20,-82 Q40,-70 58,-60 Q50,-55 35,-50 Q25,-45 18,-75 Z" fill="#FFB74D"/>
+        <path d="M20,-82 Q40,-70 58,-60 Q50,-55 35,-50 Q25,-45 18,-75 Z" fill="#FFA726" opacity="0.8"/>
+        <!-- 喉囊 -->
+        <ellipse cx="38" cy="-52" rx="15" ry="10" fill="#FFCC80" opacity="0.7"/>
+      </g>
+
+      <!-- 额头/头顶 -->
+      <ellipse cx="3" cy="-102" rx="12" ry="8" fill="#F5F5F5"/>
+
+      <!-- 腿 - 踩踏板 -->
+      <!-- 左腿 -->
+      <g>
+        <line x1="-10" y1="40" x2="-18" y2="65" stroke="#F5A623" stroke-width="5" stroke-linecap="round"/>
+        <line x1="-18" y1="65" x2="-15" y2="80" stroke="#E65100" stroke-width="4" stroke-linecap="round"/>
+        <!-- 脚 -->
+        <path d="M-15,80 L-28,82 L-26,87 L-13,85" fill="#E65100"/>
+      </g>
+      <!-- 右腿 -->
+      <g>
+        <line x1="5" y1="40" x2="12" y2="55" stroke="#F5A623" stroke-width="5" stroke-linecap="round"/>
+        <line x1="12" y1="55" x2="10" y2="68" stroke="#E65100" stroke-width="4" stroke-linecap="round"/>
+        <!-- 脚 -->
+        <path d="M10,68 L-3,70 L-1,75 L12,73" fill="#E65100"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 地面细节 - 小草 -->
+  <g>
+    <path d="M200,400 Q205,385 210,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+    <path d="M300,400 Q303,388 308,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+    <path d="M500,400 Q504,383 510,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+    <path d="M600,400 Q603,390 608,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+    <path d="M150,400 Q153,387 158,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+    <path d="M650,400 Q655,385 660,400" stroke="#558B2F" stroke-width="2" fill="none"/>
+  </g>
+
+  <!-- 速度线 -->
+  <g opacity="0.3">
+    <line x1="100" y1="310" x2="180" y2="310" stroke="#555" stroke-width="2">
+      <animate attributeName="x1" values="100;50;100" dur="0.8s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="180;130;180" dur="0.8s" repeatCount="indefinite"/>
+    </line>
+    <line x1="80" y1="340" x2="170" y2="340" stroke="#555" stroke-width="2">
+      <animate attributeName="x1" values="80;30;80" dur="0.7s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="170;120;170" dur="0.7s" repeatCount="indefinite"/>
+    </line>
+    <line x1="120" y1="280" x2="190" y2="280" stroke="#555" stroke-width="2">
+      <animate attributeName="x1" values="120;70;120" dur="0.9s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="190;140;190" dur="0.9s" repeatCount="indefinite"/>
+    </line>
+  </g>
+</svg>

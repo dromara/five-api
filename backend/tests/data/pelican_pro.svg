@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <!-- 背景 -->
+  <rect width="800" height="600" fill="#87CEEB"/>
+  
+  <!-- 地面 -->
+  <rect x="0" y="480" width="800" height="120" fill="#7CBA6B"/>
+  <rect x="0" y="480" width="800" height="5" fill="#6BAA5B"/>
+  
+  <!-- 云朵 -->
+  <ellipse cx="150" cy="80" rx="60" ry="25" fill="white" opacity="0.8"/>
+  <ellipse cx="200" cy="70" rx="50" ry="20" fill="white" opacity="0.8"/>
+  <ellipse cx="650" cy="100" rx="55" ry="22" fill="white" opacity="0.8"/>
+  <ellipse cx="700" cy="90" rx="45" ry="18" fill="white" opacity="0.8"/>
+  
+  <!-- 后轮 -->
+  <circle cx="280" cy="420" r="60" fill="none" stroke="#333" stroke-width="5"/>
+  <circle cx="280" cy="420" r="5" fill="#333"/>
+  <!-- 后轮辐条 -->
+  <line x1="280" y1="360" x2="280" y2="480" stroke="#666" stroke-width="2"/>
+  <line x1="220" y1="420" x2="340" y2="420" stroke="#666" stroke-width="2"/>
+  <line x1="238" y1="378" x2="322" y2="462" stroke="#666" stroke-width="2"/>
+  <line x1="322" y1="378" x2="238" y2="462" stroke="#666" stroke-width="2"/>
+  
+  <!-- 前轮 -->
+  <circle cx="500" cy="420" r="60" fill="none" stroke="#333" stroke-width="5"/>
+  <circle cx="500" cy="420" r="5" fill="#333"/>
+  <!-- 前轮辐条 -->
+  <line x1="500" y1="360" x2="500" y2="480" stroke="#666" stroke-width="2"/>
+  <line x1="440" y1="420" x2="560" y2="420" stroke="#666" stroke-width="2"/>
+  <line x1="458" y1="378" x2="542" y2="462" stroke="#666" stroke-width="2"/>
+  <line x1="542" y1="378" x2="458" y2="462" stroke="#666" stroke-width="2"/>
+  
+  <!-- 自行车框架 -->
+  <!-- 后轴到中轴 -->
+  <line x1="280" y1="420" x2="370" y2="380" stroke="#E74C3C" stroke-width="6"/>
+  <!-- 中轴到前轴 -->
+  <line x1="370" y1="380" x2="500" y2="420" stroke="#E74C3C" stroke-width="6"/>
+  <!-- 后轴到座管顶部 -->
+  <line x1="280" y1="420" x2="370" y2="300" stroke="#E74C3C" stroke-width="6"/>
+  <!-- 中轴到座管顶部 -->
+  <line x1="370" y1="380" x2="370" y2="300" stroke="#E74C3C" stroke-width="6"/>
+  <!-- 前叉 -->
+  <line x1="500" y1="420" x2="440" y2="310" stroke="#E74C3C" stroke-width="6"/>
+  
+  <!-- 车把立管 -->
+  <line x1="440" y1="310" x2="430" y2="280" stroke="#E74C3C" stroke-width="5"/>
+  <!-- 车把 -->
+  <line x1="395" y1="275" x2="470" y2="285" stroke="#333" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="395" cy="275" r="6" fill="#333"/>
+  <circle cx="470" cy="285" r="6" fill="#333"/>
+  
+  <!-- 座椅 -->
+  <ellipse cx="370" cy="295" rx="25" ry="8" fill="#333"/>
+  <!-- 座管 -->
+  <line x1="370" y1="295" x2="370" y2="300" stroke="#555" stroke-width="4"/>
+  
+  <!-- 脚踏曲柄 -->
+  <line x1="360" y1="380" x2="380" y2="380" stroke="#555" stroke-width="4"/>
+  <!-- 脚踏板 -->
+  <rect x="355" y="390" width="12" height="4" rx="2" fill="#333" transform="rotate(15, 361, 392)"/>
+  <rect x="373" y="370" width="12" height="4" rx="2" fill="#333" transform="rotate(15, 379, 372)"/>
+  
+  <!-- 链条 -->
+  <circle cx="370" cy="380" r="8" fill="none" stroke="#555" stroke-width="3"/>
+  
+  <!-- 鹈鹕身体（坐在座椅上） -->
+  <!-- 身体 - 蛋形，白色 -->
+  <ellipse cx="360" cy="240" rx="45" ry="55" fill="#F5F5F5" stroke="#DDD" stroke-width="1" transform="rotate(-10, 360, 240)"/>
+  
+  <!-- 翅膀（展开以保持平衡） -->
+  <path d="M330 230 Q270 190 240 210 Q260 230 280 250 Q300 260 330 250Z" fill="#EAEAEA" stroke="#CCC" stroke-width="1.5"/>
+  
+  <!-- 尾羽 -->
+  <path d="M395 270 Q430 280 440 275 Q430 260 400 255Z" fill="#EAEAEA" stroke="#CCC" stroke-width="1.5"/>
+  
+  <!-- 脚（踩脚踏板） -->
+  <!-- 右脚在踏板上 -->
+  <path d="M370 280 Q380 300 375 370" fill="none" stroke="#F5F5F5" stroke-width="8" stroke-linecap="round"/>
+  <path d="M373 365 L380 385 L375 390 L368 372Z" fill="#E8A020"/>
+  
+  <!-- 左脚在另一个踏板上 -->
+  <path d="M350 280 Q345 300 355 365" fill="none" stroke="#F5F5F5" stroke-width="8" stroke-linecap="round"/>
+  <path d="M353 360 L360 380 L355 385 L348 367Z" fill="#E8A020"/>
+  
+  <!-- 鹈鹕脖子（S形） -->
+  <path d="M340 215 Q320 180 330 140 Q340 110 360 100" fill="#F5F5F5" stroke="#EAEAEA" stroke-width="2"/>
+  <path d="M340 215 Q310 185 315 150 Q320 115 345 100" fill="#F8F8F8" stroke="#EAEAEA" stroke-width="2"/>
+  
+  <!-- 鹈鹕头部 -->
+  <ellipse cx="365" cy="90" rx="30" ry="28" fill="#F5F5F5" stroke="#EAEAEA" stroke-width="1.5"/>
+  
+  <!-- 头顶羽毛 -->
+  <path d="M360 63 Q355 50 365 45 Q370 52 368 63Z" fill="#EAEAEA"/>
+  <path d="M368 60 Q370 48 378 47 Q378 55 372 60Z" fill="#EAEAEA"/>
+  
+  <!-- 眼睛 -->
+  <ellipse cx="350" cy="85" rx="6" ry="7" fill="white"/>
+  <ellipse cx="348" cy="85" rx="4" ry="5" fill="#333"/>
+  <ellipse cx="347" cy="83" rx="2" ry="2" fill="white"/>
+  
+  <!-- 上喙 -->
+  <path d="M340 92 Q300 88 290 95 Q310 100 335 98Z" fill="#E8A020" stroke="#D09010" stroke-width="1"/>
+  
+  <!-- 下喙（喉囊） -->
+  <path d="M335 98 Q310 105 295 110 Q310 115 340 108Z" fill="#E8A020" stroke="#D09010" stroke-width="1"/>
+  <!-- 喉囊 -->
+  <path d="M300 108 Q290 130 310 135 Q325 125 335 110Z" fill="#E8A020" opacity="0.8"/>
+  <path d="M300 108 Q295 125 310 132" fill="none" stroke="#D09010" stroke-width="1"/>
+  
+  <!-- 鹈鹕的另一只翅膀（背后） -->
+  <path d="M390 230 Q440 195 455 215 Q435 235 415 250 Q400 260 390 250Z" fill="#E0E0E0" stroke="#CCC" stroke-width="1"/>
+  
+  <!-- 太阳 -->
+  <circle cx="700" cy="80" r="40" fill="#FFE066" opacity="0.9"/>
+  <circle cx="700" cy="80" r="35" fill="#FFD700"/>
+  
+  <!-- 地面上的阴影 -->
+  <ellipse cx="390" cy="485" rx="180" ry="12" fill="rgba(0,0,0,0.15)"/>
+  
+  <!-- 小草 -->
+  <path d="M100 480 Q105 460 110 480" fill="none" stroke="#5BA34B" stroke-width="2"/>
+  <path d="M115 480 Q120 455 125 480" fill="none" stroke="#5BA34B" stroke-width="2"/>
+  <path d="M600 480 Q605 458 610 480" fill="none" stroke="#5BA34B" stroke-width="2"/>
+  <path d="M620 480 Q625 462 630 480" fill="none" stroke="#5BA34B" stroke-width="2"/>
+  <path d="M180 480 Q185 465 190 480" fill="none" stroke="#4A9B3B" stroke-width="2"/>
+</svg>

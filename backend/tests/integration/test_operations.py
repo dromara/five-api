@@ -75,7 +75,7 @@ async def test_fresh_database_runs_every_aerich_migration():
     files = sorted(Path(__file__).parents[2].glob("migrations/models/[0-9]*_*.py"),
                    key=lambda path: int(path.name.split("_")[0]))
     assert [row["version"] for row in versions] == [path.name for path in files]
-    assert versions[-1]["version"].startswith("24_")
+    assert versions[-1]["version"].startswith("27_")
     tenant = await Tenant.create(name="fresh", quota_total=0)
     assert tenant.rpm_limit == 120 and tenant.tpm_limit == 100000 and tenant.concurrent_limit == 10
     await migrate()  # repeated startup is harmless
