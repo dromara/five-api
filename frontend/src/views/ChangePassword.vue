@@ -85,7 +85,7 @@ function handleLogout() {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: #f5f6f7;
+  background: var(--fa-page);
 }
 
 .password-toolbar {
@@ -97,9 +97,9 @@ function handleLogout() {
 .password-card {
   width: min(380px, 100%);
   padding: 16px 28px 24px;
-  border: 1px solid #e6e8ea;
+  border: 1px solid var(--fa-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .password-brand {
@@ -108,19 +108,19 @@ function handleLogout() {
 
 .password-brand h1 {
   margin: 0;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 20px;
   font-weight: 600;
 }
 
 .password-brand p {
   margin: 6px 0 0;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
 }
 
 .password-card :deep(.el-form-item__label) {
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   font-weight: 500;
 }

@@ -2,21 +2,23 @@
 
 下文的 `https://your-gateway` 换成网关地址（本地为 `http://127.0.0.1:8080`），`sk-...` 换成在「API Key」页面创建的 Key。模型名必须是网关上已配置价格、且有渠道提供的模型，例子用的是 `deepseek-v4-flash`。
 
-实测记录（Five API 0.4.0 开发版；客户端经 DeepSeek 官方渠道，2026-10-31；SDK 经本地可控上游的真实 HTTP，2026-10-25）：
+实测记录（Five API 0.7.0 开发版；客户端和 SDK 经**同一个** DeepSeek 渠道真实调用，该渠道同时填了 OpenAI 和 Anthropic 两个协议地址，2026-11-28）：
 
 | 客户端 | 版本 | 结果 |
 | --- | --- | --- |
-| Claude Code | 2.1.197 | 通过：多轮对话、写文件、执行命令，流式与缓存读取用量按上游计费 |
-| Codex CLI | 0.164.0 | 通过：`codex exec` 多轮、执行命令和写文件，按上游用量计费 |
-| openai Python SDK | 3.37.0 | 通过：聊天、工具调用、流式、Responses 与认证错误 |
-| anthropic Python SDK | 2.3.0 | 通过：消息、tool_use、文本流与最终用量 |
+| Claude Code | 2.1.332 | 通过（Anthropic 协议）：写文件、执行命令并回答；第一次请求全价计费，后续请求按缓存读取价计费 |
+| Codex CLI | 0.164.0 | 通过（Responses 接口）：`codex exec` 用补丁写文件、执行命令并回答，缓存读取同样按缓存价计费 |
+| openai Python SDK | 3.37.0 | 通过：聊天、流式（带用量）、工具调用、Responses、`/v1/models`、错误 Key 返回 401、未知模型返回 503 `no_available_channel` |
+| anthropic Python SDK | 2.3.0 | 通过：消息、流式、tool_use 及完整的工具往返、`count_tokens`、错误 Key 返回 401；thinking 块原样透传 |
 | Cursor | 2026.11.13（Agent CLI） | 尚未通过，见下文。没有发出对话请求，也没有账单 |
+
+同一天对这 31 笔请求逐笔核对了账：按售价表独立重算每一笔的费用，与网关记录**全部一致**；失败请求（400、503）费用为 0；Key、租户的累计额度和日用量与逐笔相加完全一致，没有遗留的未入库花费，也没有失败或未知的结算。同一个渠道上 OpenAI 协议和 Anthropic 协议的请求分别记为 `openai`、`anthropic`，并且限定了渠道的 Key 对两种协议都可用。更早（0.4.0，2026-10-31）的实测见 CHANGELOG。
 
 每次实测后都在请求日志里核对了状态码、渠道、上游用量和扣费。图片、音频、视频、Beta 扩展和具体厂商需要用实际部署另验。
 
 ## Claude Code
 
-Claude Code 走 Anthropic 协议的 `/v1/messages`，网关只会把它路由到 **Anthropic 协议**的渠道（如 Anthropic 官方、DeepSeek 的 `https://api.deepseek.com/anthropic`）。只有 OpenAI 协议渠道时 Claude Code 无法使用。
+Claude Code 走 Anthropic 协议的 `/v1/messages`，网关只会把它路由到有 **Anthropic 协议地址**的渠道：Anthropic 官方，或在渠道里填了「Anthropic 协议地址」的渠道（比如 DeepSeek 一个渠道同时填 `https://api.deepseek.com` 和 `https://api.deepseek.com/anthropic`，OpenAI 客户端和 Claude Code 就能共用）。只有 OpenAI 协议地址的渠道，Claude Code 无法使用。
 
 在 `~/.claude/settings.json` 写入（地址不带 `/v1`）：
 
@@ -36,7 +38,7 @@ Claude Code 走 Anthropic 协议的 `/v1/messages`，网关只会把它路由到
 
 - `ANTHROPIC_MODEL` 和 `ANTHROPIC_DEFAULT_HAIKU_MODEL` 都要设置：Claude Code 默认会用 Claude 模型名做后台小任务，网关上没有这些模型时会返回模型不存在。
 - 网关的 Anthropic 渠道直接转发请求，`tool_use`、流式和缓存读写用量都按上游返回计费。
-- 只开放部分渠道的 Key（Key 设置了渠道）只能使用其中的 Anthropic 渠道。
+- 只开放部分渠道的 Key（Key 设置了渠道）只能使用其中带 Anthropic 协议地址的渠道。
 
 ## Codex CLI
 
@@ -91,5 +93,8 @@ Codex 在收到 `response.completed` 后立即断开连接，网关会把这种�
 | 403 | 模型不在这个 Key 的允许范围，或租户已停用 |
 | 400 `model_not_priced` | 平台没给这个模型配售价或已停售，消息里写明模型名，找平台管理员配价格 |
 | 429 `quota_exceeded`、`tenant_quota_exceeded`、`window_limit`、`tenant_window_limit` | 额度用完：分别是 Key 总额度、租户总额度、Key 和租户的 5h/1d/7d 滚动限额，不会自动换成便宜模型。其他 429 是每分钟请求、token、并发限制 |
-| 503 `no_available_channel` | 没有提供该模型的对应协议渠道：Claude Code 需要 Anthropic 渠道；Key 限定了渠道时只在这些渠道里找 |
+| 503 `no_available_channel` | 没有提供该模型的对应协议渠道：Claude Code 需要渠道带有 Anthropic 协议地址；Key 限定了渠道时只在这些渠道里找 |
+| Claude Code 提示不认识 `deepseek-v4-flash`、按 1m 窗口估计 | 这是 Claude Code 自己的提示，不影响使用；要消除可按提示里的链接设置窗口大小 |
+| 400 `Thinking mode does not support this tool_choice` | DeepSeek V4 默认开启思考，上游不接受强制指定的 `tool_choice`（`required`、指定函数），把它改成自动；网关把上游的 400 原样透传 |
+| Codex 提示找不到 bubblewrap | 这是 Codex 沙箱自己的依赖，和网关无关；在没有 bubblewrap 的隔离环境里可以用 `--sandbox danger-full-access` |
 | 本地网关连不上 | 系统设置了 HTTP 代理时，把网关地址加入 `NO_PROXY` |

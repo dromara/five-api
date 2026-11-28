@@ -47,13 +47,13 @@
       <el-col :xs="24" :lg="16" class="chart-col">
         <el-card shadow="never">
           <template #header><span style="font-weight: 600">{{ t('dash.costTokens', { days }) }}</span></template>
-          <v-chart :option="usageChartOption" style="height: 320px" autoresize />
+          <v-chart :option="themed(usageChartOption)" style="height: 320px" autoresize />
         </el-card>
       </el-col>
       <el-col :xs="24" :lg="8" class="chart-col">
         <el-card shadow="never">
           <template #header><span style="font-weight: 600">{{ t('dash.topModels') }}</span></template>
-          <v-chart :option="modelChartOption" style="height: 320px" autoresize />
+          <v-chart :option="themed(modelChartOption)" style="height: 320px" autoresize />
         </el-card>
       </el-col>
     </el-row>
@@ -63,13 +63,13 @@
       <el-col :xs="24" :lg="12" class="chart-col">
         <el-card shadow="never">
           <template #header><span style="font-weight: 600">{{ t('dash.errorRate', { days }) }}</span></template>
-          <v-chart :option="errorChartOption" style="height: 280px" autoresize />
+          <v-chart :option="themed(errorChartOption)" style="height: 280px" autoresize />
         </el-card>
       </el-col>
       <el-col :xs="24" :lg="12" class="chart-col">
         <el-card shadow="never">
           <template #header><span style="font-weight: 600">{{ t('dash.channelUsage') }}</span></template>
-          <v-chart :option="channelChartOption" style="height: 280px" autoresize />
+          <v-chart :option="themed(channelChartOption)" style="height: 280px" autoresize />
         </el-card>
       </el-col>
     </el-row>
@@ -91,7 +91,7 @@
           <div class="latency-value" style="color: #ef4444">{{ latencyData.p99.toLocaleString() }}ms</div>
         </div>
       </div>
-      <v-chart v-if="latencyData.trend.length > 0" :option="latencyChartOption" style="height: 260px; margin-top: 12px" autoresize />
+      <v-chart v-if="latencyData.trend.length > 0" :option="themed(latencyChartOption)" style="height: 260px; margin-top: 12px" autoresize />
     </el-card>
 
     <!-- Row 4: Top Keys -->
@@ -145,8 +145,10 @@ import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/compon
 import { statsApi } from '@/api/stats'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '@/i18n'
+import { useChartTheme } from '@/utils/chartTheme'
 
 const { t } = useI18n()
+const { themed } = useChartTheme()
 
 use([CanvasRenderer, LineChart, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent])
 
@@ -312,7 +314,7 @@ onUnmounted(() => {
 
 .stat-label {
   font-size: 13px;
-  color: #646a73;
+  color: var(--fa-text-2);
   margin-bottom: 4px;
   white-space: nowrap;
 }
@@ -320,7 +322,7 @@ onUnmounted(() => {
 .stat-value {
   font-size: 20px;
   font-weight: 600;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
@@ -334,7 +336,7 @@ onUnmounted(() => {
 .throughput-item {
   flex: 1;
   text-align: center;
-  background: #fafafa;
+  background: var(--fa-soft);
   border-radius: 6px;
   padding: 12px 8px;
 }
@@ -342,21 +344,21 @@ onUnmounted(() => {
 .throughput-label {
   font-size: 14px;
   font-weight: 600;
-  color: #4e5969;
+  color: var(--fa-text-2);
   margin-bottom: 8px;
 }
 
 .throughput-value {
   font-size: 22px;
   font-weight: 600;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
 .throughput-unit {
   font-size: 13px;
-  color: #4e5969;
+  color: var(--fa-text-2);
   margin-top: 4px;
 }
 
@@ -369,7 +371,7 @@ onUnmounted(() => {
 .latency-item {
   flex: 1;
   text-align: center;
-  background: #fafafa;
+  background: var(--fa-soft);
   border-radius: 6px;
   padding: 12px 8px;
 }
@@ -377,7 +379,7 @@ onUnmounted(() => {
 .latency-label {
   font-size: 14px;
   font-weight: 600;
-  color: #4e5969;
+  color: var(--fa-text-2);
   margin-bottom: 6px;
 }
 

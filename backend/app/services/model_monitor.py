@@ -18,6 +18,10 @@ from app.services.settings_service import gateway_config
 logger = logging.getLogger(__name__)
 SWEEP_SECONDS = 30
 RUNTIME_KEY = "five:model_monitor:runtime"
+# A probe must finish before its lock expires; a drawing may think for minutes first.
+PROBE_LOCK_SECONDS = {"svg": 300, "capability": 600}
+# Health runs for every text model, the reference questions for GPT/Claude, the pelican drawing for all of them.
+KINDS = ("health", "capability", "svg")
 
 
 async def scheduler_status() -> dict:
@@ -43,7 +47,7 @@ async def probe_slot(channel_id, model, kind):
     name = f"five:model_probe:lock:{channel_id}:{digest}:{kind}"
     from uuid import uuid4
     token = uuid4().hex
-    if not await redis.set(name, token, nx=True, ex=120):
+    if not await redis.set(name, token, nx=True, ex=PROBE_LOCK_SECONDS.get(kind, 120)):
         yield False
         return
     lease = ""
@@ -54,7 +58,7 @@ async def probe_slot(channel_id, model, kind):
         with anyio.move_on_after(5, shield=True):
             if lease:
                 await concurrency_limiter.release(0, lease, scope="model_probe_global")
-            # Bounded probes and endpoint checks finish before the 120s lock expires.
+            # Bounded probes and endpoint checks finish before the lock expires (120s, 300s for drawings, 600s for the question test).
             if await redis.get(name) == token:
                 await redis.delete(name)
 
@@ -70,7 +74,7 @@ async def latest_probes():
 async def run_due_once(*, now=None, limit=10):
     now = now or datetime.now(timezone.utc)
     config = (await gateway_config())["model_checks"]
-    if not config["health_enabled"] and not config["capability_enabled"]:
+    if not any(config[kind + "_enabled"] for kind in KINDS):
         return 0
     latest = await latest_probes()
     due = []
@@ -79,7 +83,7 @@ async def run_due_once(*, now=None, limit=10):
             actual = (channel.model_mapping or {}).get(model, model)
             if not supports_health(actual):
                 continue
-            for kind in ("health", "capability"):
+            for kind in KINDS:
                 if not config[kind + "_enabled"] or (kind == "capability" and not supports_capability(actual)):
                     continue
                 record = latest.get((channel.id, model, actual, kind))

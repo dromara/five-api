@@ -302,7 +302,7 @@ onUnmounted(() => { raw.value = '' })
 .form-hint {
   width: 100%;
   margin-top: 4px;
-  color: #86909c;
+  color: var(--fa-text-3);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -312,7 +312,7 @@ onUnmounted(() => { raw.value = '' })
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #86909c;
+  color: var(--fa-text-3);
   font-size: 12px;
 }
 
@@ -331,7 +331,7 @@ onUnmounted(() => { raw.value = '' })
 }
 
 .channel-price-table th {
-  color: #86909c;
+  color: var(--fa-text-3);
   font-weight: 500;
 }
 

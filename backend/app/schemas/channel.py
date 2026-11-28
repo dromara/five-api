@@ -11,6 +11,13 @@ from app.utils.upstream_security import validate_upstream_base_url
 PRICE_OVERRIDE_FIELDS = ("prompt", "completion", "cached", "cache_write", "request")
 
 
+def _validate_other_url(value):
+    """The other protocol's address. Empty means none (and, on update, clears it)."""
+    if value is None or not value.strip():
+        return "" if value is not None else None
+    return validate_upstream_base_url(value)
+
+
 def _validate_price_overrides(value):
     """Fixed customer prices per model in USD per 1M tokens; request is USD per call."""
     if value is None:
@@ -31,9 +38,11 @@ def _validate_price_overrides(value):
 
 class ChannelCreate(BaseModel):
     _base_url = field_validator("base_url")(validate_upstream_base_url)
+    _other_base_url = field_validator("other_base_url")(_validate_other_url)
     name: str = Field(min_length=1, max_length=128)
     provider: Literal["openai", "anthropic"]
     base_url: str = Field(min_length=1, max_length=512)
+    other_base_url: str | None = Field(None, max_length=512)
     api_key: str = ""
     models: list[str] = Field(default_factory=list)
     model_mapping: dict[str, str] = Field(default_factory=dict)
@@ -57,9 +66,11 @@ class ChannelUpdate(BaseModel):
     def validate_url(cls, value):
         return validate_upstream_base_url(value) if value is not None else value
 
+    _other_base_url = field_validator("other_base_url")(_validate_other_url)
     name: str | None = None
     provider: Literal["openai", "anthropic"] | None = None
     base_url: str | None = None
+    other_base_url: str | None = Field(None, max_length=512)
     api_key: str | None = None
     models: list[str] | None = None
     model_mapping: dict[str, str] | None = None
@@ -82,6 +93,9 @@ class ChannelResponse(BaseModel):
     name: str
     provider: str
     base_url: str
+    other_base_url: str | None = None
+    # Every wire protocol this channel serves, its own first.
+    protocols: list[str] = Field(default_factory=list)
     api_key: str
     key_count: int = 0
     models: list[str]
@@ -103,6 +117,8 @@ class ChannelTestRequest(StrictModel):
 
 class ChannelCheckResult(BaseModel):
     kind: Literal["models", "chat", "chat_stream", "responses", "responses_stream", "messages", "messages_stream"]
+    # Which of the channel's protocol addresses was checked; a channel with two has two sets of checks.
+    protocol: Literal["openai", "anthropic"] | None = None
     status: Literal["passed", "failed", "timeout", "skipped"]
     status_code: int | None = None
     latency_ms: int = 0

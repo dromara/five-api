@@ -4,7 +4,7 @@ import httpx
 
 from app import dependencies
 from app.models import APIKey, User, Channel
-from app.providers.registry import clear_channel_cache
+from app.providers.registry import channel_for, channel_protocols, clear_channel_cache
 from app.schemas.channel import ChannelCreate, ChannelResponse, ChannelUpdate, ChannelTestRequest, ChannelTestResponse
 from app.services.auth import require_platform_admin
 from app.services.channel_health import force_recover, get_health_status
@@ -28,6 +28,8 @@ def _to_response(ch: Channel) -> ChannelResponse:
         name=ch.name,
         provider=ch.provider,
         base_url=ch.base_url,
+        other_base_url=ch.other_base_url,
+        protocols=channel_protocols(ch),
         api_key=mask_secret(ch.api_key),
         key_count=len(channel_keys(ch.api_key)),
         models=ch.models,
@@ -60,6 +62,7 @@ async def list_channels(
 async def create_channel(body: ChannelCreate, _: User = Depends(require_platform_admin)):
     data = body.model_dump()
     data["api_key"] = encrypt_secret("\n".join(split_keys(data["api_key"])))
+    data["other_base_url"] = data["other_base_url"] or None
     ch = await Channel.create(**data)
     clear_channel_cache()
     return _to_response(ch)
@@ -110,6 +113,8 @@ async def update_channel(channel_id: int, body: ChannelUpdate, _: User = Depends
         update_data["api_key"] = encrypt_secret("\n".join(split_keys(update_data["api_key"])))
     else:
         update_data.pop("api_key", None)
+    if "other_base_url" in update_data:  # an empty string clears the second address
+        update_data["other_base_url"] = update_data["other_base_url"] or None
     if update_data:
         await Channel.filter(id=channel_id).update(**update_data)
         clear_channel_cache()
@@ -188,8 +193,10 @@ async def fetch_models(channel_id: int, _: User = Depends(require_platform_admin
     ch = await Channel.get_or_none(id=channel_id)
     if ch is None:
         raise HTTPException(status_code=404, detail="Channel not found")
+    # Anthropic has no model list endpoint worth calling, so a channel that also speaks OpenAI lists from that.
+    seen = channel_for(ch, "openai") or ch
     return await _fetch_models_from_upstream(
-        ch.provider, ch.base_url, (channel_keys(ch.api_key) or [""])[0]
+        seen.provider, seen.base_url, (channel_keys(ch.api_key) or [""])[0]
     )
 
 

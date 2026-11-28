@@ -34,7 +34,7 @@ async def setup():
     provider.send_request = AsyncMock(return_value={"id": "1", "object": "chat.completion", "model": "gpt-4o",
                                                     "choices": [], "usage": USAGE})
     provider.apply_model_mapping = lambda model: model
-    with patch("app.services.routing.resolve_with_fallbacks", return_value=[(channel, lambda _: provider)]):
+    with patch("app.services.routing.resolve_candidates", return_value=[(channel, lambda _: provider)]):
         yield tenant, key, provider
 
 

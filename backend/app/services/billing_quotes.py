@@ -115,10 +115,9 @@ async def snapshot_quotes(model: str, candidates: list | None) -> dict:
         return {"default": {"selling": await selling_quote(model)}}
     rows_by_names: dict[tuple[str, ...], dict] = {}
     snapshots = {}
-    for channel, factory in candidates:
-        target = getattr(factory, "serving_model", model)
-        actual = (channel.model_mapping or {}).get(target, target)
-        names = tuple(quote_names(actual, target))
+    for channel, _provider_cls in candidates:
+        actual = (channel.model_mapping or {}).get(model, model)
+        names = tuple(quote_names(actual, model))
         if names not in rows_by_names:
             rows_by_names[names] = await price_rows(names)
         snapshots[f"{channel.id}:{actual}"] = {

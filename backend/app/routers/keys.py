@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 from tortoise.transactions import in_transaction
 
+from app.providers.registry import channel_protocols
 from app.models import APIKey, Channel, ModelGroup, RequestLog, Tenant, User
 from app import dependencies
 from app.schemas.api_key import (
@@ -213,7 +214,7 @@ async def key_channels(tenant_id: int | None = None, actor: User = Depends(requi
 
     return [
         {
-            "id": channel.id, "name": channel.name, "provider": channel.provider,
+            "id": channel.id, "name": channel.name, "provider": channel.provider, "protocols": channel_protocols(channel),
             "price_multiplier": float(channel.price_multiplier),
             "healthy": health[channel.id]["healthy"],
             "models": [model_entry(channel, model) for model in models],

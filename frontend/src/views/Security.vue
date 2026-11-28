@@ -69,13 +69,27 @@
         />
       </div>
       <div class="add-row">
-        <el-input
+        <el-select
           v-model="ai.model"
+          filterable
+          clearable
+          :loading="modelsLoading"
           :placeholder="t('security.aiModel')"
-          maxlength="64"
-          style="max-width: 420px"
+          style="width: 420px; max-width: 100%"
           :disabled="!auth.isPlatformAdmin"
-        />
+          :no-data-text="t('security.aiNoModels')"
+        >
+          <el-option
+            v-for="option in modelOptions"
+            :key="option.model"
+            :value="option.model"
+            :label="option.model"
+            :disabled="option.disabled"
+          >
+            <span class="model-option-name">{{ option.model }}</span>
+            <span class="model-option-meta">{{ option.meta }}</span>
+          </el-option>
+        </el-select>
         <el-button
           v-if="auth.isPlatformAdmin"
           :loading="savingAi"
@@ -84,6 +98,8 @@
           {{ t('common.save') }}
         </el-button>
       </div>
+      <p v-if="aiModelProblem" class="ai-model-problem">{{ aiModelProblem }}</p>
+      <p v-else class="ai-model-hint">{{ t('security.aiModelHint') }}</p>
     </el-card>
 
     <el-card shadow="never" style="margin-top: 12px">
@@ -114,9 +130,10 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { securityApi } from '@/api/security'
+import { modelsApi } from '@/api/models'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 
@@ -140,6 +157,38 @@ const limits = ref({
   cache_seconds: 604800,
 })
 const ai = ref({ enabled: false, model: '' })
+// The audit posts to /v1/chat/completions of a channel, so only models some OpenAI-protocol channel serves can be picked.
+const channelModels = ref<{ model: string; providers: string[]; channel_count: number }[]>([])
+const modelsLoading = ref(false)
+const modelOptions = computed(() => {
+  const options = channelModels.value.map(item => {
+    const usable = item.providers.includes('openai')
+    return {
+      model: item.model, disabled: !usable,
+      meta: usable ? t('security.aiChannels', { n: item.channel_count }) : t('security.aiAnthropicOnly'),
+    }
+  })
+  // A saved model that no enabled channel serves any more stays visible instead of silently vanishing.
+  const current = ai.value.model
+  if (current && !options.some(option => option.model === current)) {
+    options.unshift({ model: current, disabled: false, meta: t('security.aiNoChannel') })
+  }
+  return options
+})
+const aiModelProblem = computed(() => {
+  const current = ai.value.model
+  if (!current || modelsLoading.value || !channelModels.value.length) return ''
+  const found = channelModels.value.find(item => item.model === current)
+  if (!found) return t('security.aiNoChannelHint', { model: current })
+  return found.providers.includes('openai') ? '' : t('security.aiAnthropicOnlyHint', { model: current })
+})
+async function loadChannelModels() {
+  if (!auth.isPlatformAdmin) return
+  modelsLoading.value = true
+  try { channelModels.value = (await modelsApi.list()).items || [] }
+  catch { channelModels.value = [] }
+  finally { modelsLoading.value = false }
+}
 const savedAi = ref({ enabled: false, model: '' })
 
 async function load() {
@@ -269,7 +318,7 @@ async function removeKeyword(row: any) {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadChannelModels() })
 </script>
 
 <style scoped>
@@ -294,7 +343,7 @@ onMounted(load)
 .setting-title {
   font-size: 16px;
   font-weight: 650;
-  color: #1d2129;
+  color: var(--fa-text);
 }
 
 .setting-desc {
@@ -302,6 +351,11 @@ onMounted(load)
   max-width: 720px;
   font-size: 14px;
   line-height: 1.6;
-  color: #4e5969;
+  color: var(--fa-text-2);
 }
+.model-option-name { float: left; }
+.model-option-meta { float: right; margin-left: 16px; font-size: 12px; color: var(--fa-text-3); }
+.ai-model-hint, .ai-model-problem { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
+.ai-model-hint { color: var(--fa-text-3); }
+.ai-model-problem { color: var(--el-color-warning); }
 </style>

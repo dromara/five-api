@@ -30,6 +30,12 @@ async def build(tenant: Tenant, start: date, end: date) -> dict:
         requests=Sum("request_count"), spend=Sum("cost"),
     ).group_by("api_key_id").values("api_key_id", "requests", "spend")
     written = {row["api_key_id"]: row for row in rows}
+    days = await UsageDaily.filter(tenant_id=tenant.id, day__gte=start, day__lte=end).annotate(
+        requests=Sum("request_count"), spend=Sum("cost"), tokens=Sum("total_tokens"),
+    ).group_by("day").order_by("day").values("day", "requests", "spend", "tokens")
+    models = await UsageDaily.filter(tenant_id=tenant.id, day__gte=start, day__lte=end).annotate(
+        requests=Sum("request_count"), spend=Sum("cost"), tokens=Sum("total_tokens"),
+    ).group_by("model").order_by("-spend").values("model", "requests", "spend", "tokens")
     pending = await fast_billing.pending_many("key", [key.id for key in keys])
     items = []
     for key in keys:
@@ -44,6 +50,13 @@ async def build(tenant: Tenant, start: date, end: date) -> dict:
         "tenant": tenant.name, "start": start.isoformat(), "end": end.isoformat(),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "items": items,
+        # Trend and model mix for the tenant's usage chart; the same UTC-day written spend as the table.
+        "daily": [{"day": row["day"].isoformat(), "request_count": int(row["requests"] or 0),
+                   "written": Decimal(str(row["spend"] or 0)), "total_tokens": int(row["tokens"] or 0)}
+                  for row in days],
+        "models": [{"model": row["model"] or "-", "request_count": int(row["requests"] or 0),
+                    "written": Decimal(str(row["spend"] or 0)), "total_tokens": int(row["tokens"] or 0)}
+                   for row in models],
         "total": {"request_count": sum(item["request_count"] for item in items),
                   "written": sum((item["written"] for item in items), Decimal(0)),
                   "pending": sum((item["pending"] for item in items), Decimal(0))},

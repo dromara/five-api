@@ -7,6 +7,9 @@ class Channel(Model):
     name = fields.CharField(max_length=128)
     provider = fields.CharField(max_length=32)  # 协议：openai | anthropic
     base_url = fields.CharField(max_length=512)
+    # The same upstream account's address on the other wire protocol (an OpenAI channel's Anthropic address, or
+    # the reverse). The keys, models, prices, priority and health are shared; null means one protocol only.
+    other_base_url = fields.CharField(max_length=512, null=True)
     # Encrypted. Several keys are stored one per line.
     api_key = fields.TextField()
     models = fields.JSONField(default=list)

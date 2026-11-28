@@ -27,7 +27,7 @@ const rows = computed(() =>
   gap: 2px 8px;
   margin-top: 2px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--fa-text-2);
 }
 
 .over {

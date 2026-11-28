@@ -2,7 +2,7 @@
 
 # Five API
 
-**给别人分 AI 额度、每一笔都算清楚的自托管网关**
+**轻量、原生透传的多租户 AI 网关：给别人分额度、限流、审计，每一笔都算清楚**
 
 开户、分额度、租户自管 Key，Claude Code 和 Codex 直接接入。一条命令部署，MIT 许可，没有企业版。
 
@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/timmy1688/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/timmy1688/five-api/pkgs/container/five-api)
 
-[快速开始](#quick-start) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
+[快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
 
 ![Five API 控制台](docs/images/dashboard.png)
 
@@ -28,12 +28,39 @@ Five API 是一个多租户 AI 网关。你接入 OpenAI、Claude、Gemini、Dee
 - **对外转售**：租户是你的客户。缺价不放行，逐笔可对账；记账不可用时直接拒绝，不先放行后补账。
 - **企业内部**：租户是部门、团队或项目。部门预算与成本分摊、限流、请求审计与泄密排查。
 
-## 为什么选 Five API
+它不是公开中转站：没有自助注册和在线充值，开户由平台完成；也不追求支持最多的供应商，先把账算对。
 
-- **每一笔都对得上**：扣费和日志同一事务提交，按请求号去重，不漏记也不重复扣。真实 DeepSeek 渠道 320 笔流式请求逐笔重算，**0 笔不一致**。
-- **几乎不增加延迟**：真实渠道下首字只比直连慢 **6–19 毫秒**；8 核机器每分钟可处理约 **6 万次**请求。
-- **Claude Code、Codex 实测可用**：改一个地址就能让团队的编码 Agent 走你的额度和审计。
-- **企业功能全部开源**：租户自管 Key、IP 白名单、请求审计、AI 泄密审查都在 MIT 版本里，`./service.sh deploy` 一条命令起来。
+## 核心特点
+
+| | 特点 | 说明 |
+| --- | --- | --- |
+| 🪶 | **轻量** | 一个镜像加 MySQL、Redis，`./service.sh deploy` 一条命令起来；控制台内置，不依赖 Kubernetes 或 Helm；只有平台管理员和租户两种固定角色，没有复杂的权限模型 |
+| 🔀 | **原生透传** | OpenAI、Anthropic 协议原样转发，不做协议互转，`tool_use`、thinking、流式和缓存用量与上游一致；Claude Code、Codex 改一个地址即可接入 |
+| ⚡ | **高性能** | 同机每分钟 4.7–5.3 万次请求，真实渠道下首字只比直连慢 6–19 毫秒；花费进 Redis 队列后台批量入库，不在请求路径上加锁 |
+| 💰 | **额度与限流** | 租户、Key 两层额度，RPM、TPM、并发限制，5 小时 / 1 天 / 7 天滚动限额；额度用尽直接拒绝，不偷换便宜模型 |
+| 🛡️ | **安全与审计** | 按 Key 保存请求内容并扫描密钥，命中的密钥入库前就打码；AI 逐条审查出报告；正文只有平台管理员能看，每次查看都留记录；IP 白名单、上游 Key 加密、管理凭证与推理 Key 分离 |
+| 🏢 | **多租户管理** | 平台开户分额度，租户自管 Key 和用量；所有查询在服务端校验归属；Key 可绑定指定渠道，同一模型不同渠道不同价，按实际服务的渠道计费 |
+
+另外，**每一笔都对得上**是整个设计的底线：扣费和日志同一事务提交，按请求号去重，不漏记也不重复扣。真实 DeepSeek 渠道 320 笔流式请求逐笔重算，**0 笔不一致**，细节见下面的[精确计费](#功能)。
+
+![Five API 控制台](docs/images/dashboard.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/tenants.png" alt="账号管理"><br><sub><b>多租户</b>：开户、额度、共享限流</sub></td>
+    <td width="50%"><img src="docs/images/keys.png" alt="租户用量"><br><sub><b>租户自助</b>：自己管 Key，看用量和账单</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/audit.png" alt="请求审计"><br><sub><b>安全审计</b>：密钥扫描、打码指纹、AI 审查报告</sub></td>
+    <td><img src="docs/images/insights.png" alt="成本洞察"><br><sub><b>成本洞察</b>：缓存命中与节省金额</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/channels.png" alt="渠道"><br><sub><b>渠道路由</b>：多渠道、健康状态、按渠道定价</sub></td>
+    <td><img src="docs/images/dark.png" alt="深色主题"><br><sub><b>深色主题</b>：右上角一键切换</sub></td>
+  </tr>
+</table>
+
+深色主题和中英文界面可在右上角切换。
 
 <a id="quick-start"></a>
 
@@ -92,7 +119,7 @@ cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test
 </details>
 
 <details>
-<summary><b>租户与 Key</b> - 平台开户分额度，租户自己管 Key</summary>
+<summary><b>多租户与额度限流</b> - 平台开户分额度，租户自己管 Key</summary>
 
 <br>
 
@@ -100,20 +127,22 @@ cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test
 - 租户和 Key 两层额度、RPM、TPM、并发限制，以及 5 小时、1 天、7 天滚动限额，额度可按月自动重置；租户下所有 Key 共享租户额度。
 - Key 可设 IP 白名单、可用模型、可用渠道、过期时间；明文只显示一次，撤销后保留用量记录。
 - 平台可以给自己创建自用 Key，自动归入内部空间，和客户账目分开。
-- 租户在 Key 页能看到自己可调用模型的价格（按 Key 的模型和渠道范围），以及哪一项额度已用尽；「账单」页签按日期列出每个 Key 的请求数、已入库和尚未入库的花费，可导出 CSV。
+- 租户在 Key 页能看到自己可调用模型的价格（按 Key 的模型和渠道范围），以及哪一项额度已用尽；「账单」页签有每日花费曲线、按模型的花费分布，并按日期列出每个 Key 的请求数、已入库和尚未入库的花费，可导出 CSV。
+- 账号管理一个菜单两个标签：租户账号、平台管理员；开户和重置密码生成一次性临时密码，只显示一次。使用说明见 [使用指南](docs/USER_GUIDE.md)。
 
-![租户账号](docs/images/tenants.png)
+![租户用量](docs/images/keys.png)
 
 </details>
 
 <details>
-<summary><b>按渠道定价与路由</b> - 同一模型不同渠道不同价，故障自动绕开</summary>
+<summary><b>原生透传、按渠道定价与路由</b> - 同一模型不同渠道不同价，故障自动绕开</summary>
 
 <br>
 
+- 原生透传：OpenAI、Anthropic 协议请求原样转发，不做协议互转，用量口径与上游一致。一个渠道可以同时带两个协议地址，DeepSeek 这类厂商不用配两遍。
 - 每个渠道按模型售价乘以价格倍率，或给单个模型设固定价；按实际服务的渠道计费。
 - Key 可以限定渠道，只在所选渠道间选路和切换；结果未知时按候选中最贵的报价占用额度。
-- 优先级分层，同层按权重、最少在途或最低延迟选路；多 Key 号池、粘性会话、模型回退链。
+- 优先级分层，同层按权重、最少在途或最低延迟选路；多 Key 号池、粘性会话。故障只在同一个模型的渠道之间切换，不会悄悄换成另一个模型。
 - 5xx、超时、429、上游 Key 失效自动切换渠道，流式在首包前切换；连续失败自动熔断；图片、视频等不幂等请求不重复提交。
 
 ![渠道](docs/images/channels.png)
@@ -134,12 +163,18 @@ cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test
 </details>
 
 <details>
-<summary><b>模型质量</b> - 健康检测与降智参考</summary>
+<summary><b>模型质量</b> - 健康检测，以及默认关闭的降智检测</summary>
 
 <br>
 
 - 定时健康检测，默认每 15 分钟；模型广场展示实际计费价、渠道和健康状态。
-- 每天用合成题检查 GPT/Claude 渠道的指令遵循、推理和工具调用，留存历史作为降智信号。它只是回归信号，不能证明上游真实型号。
+- 健康检测默认开启，每 15 分钟发一条很短的请求；模型广场展示实际计费价、渠道和健康状态。
+- **降智检测有两种，默认都关闭**（每次运行都花真实的上游 token），对所有文本模型生效，各自开关、各自设频率：
+  - **鹈鹕动图**：向每个模型发同一句话「请生成一个动画 SVG：一只鹈鹕正在骑自行车」，不给任何提示，只看画面合不合理：像不像鹈鹕、自行车是否完整、是不是真的骑在车上、腿和踏板的位置、比例，以及动起来之后轮子是否原地转、腿是否在蹬。逻辑错误会让总分封顶（缺轮子、鸟没骑在车上、动起来部件飞走、没有动画都不及格）；实测能抓出动画一开始鸟就消失、轮子脱离自行车、辐条飞到天上这类真实缺陷。展开记录能看到每一项的得分和原因，原图留在画廊里。
+  - **题目测试**：每次现出 18 道新题，不出简单题，参考 IFEval、BIG-Bench Hard、GSM-Symbolic、CRUXEval、ZebraLogic 和长文检索，程序判分、谜题给部分分；分中等、困难、专家三档，强模型正常在 65–80，专家档故意会丢分，拿同一渠道自己的历史对比。
+- 每次检测都记录用量和按售价估算的成本，设置里能看到最近 24 小时花了多少、每天大约要多少。它们都只是回归信号，不能证明上游真实型号，也不会自动停用渠道。
+
+![模型质量](docs/images/quality.png)
 
 ![模型广场](docs/images/models.png)
 
@@ -150,7 +185,7 @@ cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test
 
 <br>
 
-Claude Code（实测 2.1.197，需要 Anthropic 协议渠道），写入 `~/.claude/settings.json`：
+Claude Code（实测 2.1.332，需要渠道带有 Anthropic 协议地址），写入 `~/.claude/settings.json`：
 
 ```json
 {
@@ -188,7 +223,7 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 - 成本洞察按天看缓存命中和节省金额；Anthropic 请求可自动加缓存标记。
 - 额度用尽直接拒绝，不偷换便宜模型；缺价、额度用尽、无可用渠道各有固定的状态码和错误码，额度用尽时告警通知平台。
 - 上游 Key 加密存储，可配置自有加密密钥，与登录密钥分离且不入库。
-- 控制台支持中文和英文。
+- 控制台支持中文和英文，浅色和深色主题。
 
 </details>
 
@@ -200,6 +235,8 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 | --- | --- | --- |
 | OpenAI 兼容 | OpenAI、Gemini、DeepSeek、通义千问，以及 vLLM 等自部署服务 | `/v1/chat/completions`、`/v1/responses`、`/v1/embeddings`、`/v1/images/*`、`/v1/audio/*`、`/v1/rerank`、`/v1/videos` |
 | Anthropic | Anthropic、DeepSeek 等提供 Anthropic 协议的上游 | `/v1/messages`、`/v1/messages/count_tokens` |
+
+两种协议都提供的厂商（比如 DeepSeek）只需配**一个渠道**：填自己的协议地址，再填「另一协议地址」，Key、模型、价格、优先级共用，OpenAI 客户端和 Claude Code 各走各的地址，仍是原生透传。
 
 `GET /v1/models` 只返回这个 Key 能用的模型。已实测的 SDK 和客户端版本见 [接入教程](docs/CLIENTS.md)。
 
@@ -213,7 +250,7 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 | 同机吞吐（默认配置，[实测](docs/BENCHMARK.md)） | 每分钟 4.7–5.3 万次 | 4.3–4.5 万次 | 2.8 万次 |
 | 请求内容审计 | 按 Key 保存，密钥扫描，AI 审查出报告 | 日志不保存请求内容，管理员查看提问的需求标为[无计划](https://github.com/QuantumNous/new-api/issues/7609) | 可开启保存 prompt；密钥检测属[企业版](https://docs.litellm.ai/docs/enterprise) |
 | 租户自管 Key、IP 白名单 | MIT 版本包含 | 支持 | 团队管理员、IP 白名单属企业版 |
-| 模型质量检测 | 健康检测 + 降智参考检测 | 连通性和响应时间 | 连通性 |
+| 模型质量检测 | 健康检测 + 鹈鹕动图 + 题目测试（降智，默认关闭） | 连通性和响应时间 | 连通性 |
 
 对比依据 2026 年 10 月的公开文档和 Issue。new-api 的预扣行为见 `trust_quota_usd`，成本核算见 [#4933](https://github.com/QuantumNous/new-api/issues/4933)；LiteLLM 预算见[文档](https://docs.litellm.ai/docs/proxy/users)，缺价按 0 记账见[文档](https://docs.litellm.ai/docs/proxy/cost_tracking)。
 
@@ -286,10 +323,14 @@ cd backend && ../.venv/bin/pytest -q
 
 | 资源 | 入口 |
 | --- | --- |
-| 文档 | [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
+| 文档 | [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
 | 使用问题与想法 | [Discussions](https://github.com/timmy1688/five-api/discussions) |
 | 缺陷与功能建议 | [GitHub Issues](https://github.com/timmy1688/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
 | 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；先开一个不含敏感信息的 Issue 申请私下沟通 |
+
+## 一起共同开发
+
+对这个项目感兴趣、想一起开发的话，欢迎添加作者微信 **wxid_yv3iipfflk1w22**，**请备注「进群」**，会邀请你进入交流群。
 
 觉得有用的话，点个 Star 让更多人看到。
 

@@ -62,11 +62,11 @@ const { t } = useI18n()
 }
 
 .audit-row {
-  border-top: 1px solid #ededed;
+  border-top: 1px solid var(--fa-border);
 }
 
 .audit-row.current {
-  background: #f4f7ff;
+  background: var(--fa-soft);
 }
 
 .row-line {
@@ -79,14 +79,14 @@ const { t } = useI18n()
   padding: 6px 4px;
   border: 0;
   background: transparent;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
 .row-line:hover {
-  background: #f7f8fa;
+  background: var(--fa-soft);
 }
 
 .row-line:focus-visible {
@@ -96,7 +96,7 @@ const { t } = useI18n()
 
 .row-index {
   min-width: 28px;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -124,14 +124,14 @@ const { t } = useI18n()
   flex: 1 1 160px;
   min-width: 0;
   overflow: hidden;
-  color: #86909c;
+  color: var(--fa-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .row-chevron {
   flex: none;
-  color: #86909c;
+  color: var(--fa-text-3);
   transition: transform 0.15s;
 }
 
@@ -145,7 +145,7 @@ const { t } = useI18n()
 
 .verdict-line {
   margin: 0 0 6px;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -154,7 +154,7 @@ const { t } = useI18n()
   max-height: 320px;
   margin: 0;
   overflow: auto;
-  color: #1d2129;
+  color: var(--fa-text);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;

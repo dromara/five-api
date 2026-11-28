@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from tortoise.functions import Max
 
 from app.models import User, Channel, ModelProbe
+from app.providers.registry import channel_protocols
 from app.services.auth import require_platform_admin
 from app.services.billing_quotes import quote_names, pick_quote, price_rows, effective_prices
-from app.services.model_checks import supports_capability
+from app.services.model_checks import SUITE_VERSIONS, supports_capability, supports_svg
 from app.services.model_monitor import latest_probes, next_check, supports_health
 from app.services.settings_service import gateway_config
 
@@ -14,7 +15,12 @@ router = APIRouter(prefix="/api/models", tags=["models"])
 def brief_probe(record):
     if not record:
         return None
-    return {key: getattr(record, key) for key in ("id", "status", "latency_ms", "score", "created_at", "run_source")}
+    brief = {key: getattr(record, key) for key in ("id", "status", "latency_ms", "score", "created_at", "run_source", "suite_version")}
+    # What the run spent (an estimate at selling prices), and whether its score is on an older, different scale
+    # than the suite that runs today, so the console does not set the two next to each other.
+    brief["cost"] = float(record.cost) if record.cost is not None else None
+    brief["stale"] = record.suite_version != SUITE_VERSIONS.get(record.kind, record.suite_version)
+    return brief
 
 
 @router.get("")
@@ -38,18 +44,22 @@ async def list_models(_: User = Depends(require_platform_admin)):
             pricing = effective_prices(quote) if quote else None
             health_record = probes.get((channel.id, model, actual, "health"))
             capability_record = probes.get((channel.id, model, actual, "capability"))
+            svg_record = probes.get((channel.id, model, actual, "svg"))
             health = brief_probe(health_record)
             capability = brief_probe(capability_record)
             entry = result.setdefault(model, {"model": model, "channels": [], "providers": set()})
-            entry["providers"].add(channel.provider)
+            entry["providers"].update(channel_protocols(channel))
             entry["channels"].append({
-                "id": channel.id, "name": channel.name, "provider": channel.provider, "actual_model": actual,
+                "id": channel.id, "name": channel.name, "provider": channel.provider, "protocols": channel_protocols(channel),
+                "actual_model": actual,
                 "pricing": pricing, "pricing_source": quote["source"] if quote else "unpriced",
                 "price_multiplier": float(channel.price_multiplier),
-                "health": health, "capability": capability, "capability_supported": supports_capability(actual),
+                "health": health, "capability": capability, "capability_supported": supports_health(actual) and supports_capability(actual),
                 "health_supported": supports_health(actual),
+                "svg": brief_probe(svg_record), "svg_supported": supports_health(actual) and supports_svg(actual),
+                "next_svg_at": next_check(svg_record, schedule["svg_interval_seconds"]) if schedule["svg_enabled"] and supports_health(actual) else None,
                 "next_health_at": next_check(health_record, schedule["health_interval_seconds"]) if schedule["health_enabled"] else None,
-                "next_capability_at": next_check(capability_record, schedule["capability_interval_seconds"]) if schedule["capability_enabled"] and supports_capability(actual) else None,
+                "next_capability_at": next_check(capability_record, schedule["capability_interval_seconds"]) if schedule["capability_enabled"] and supports_health(actual) and supports_capability(actual) else None,
             })
     items = []
     for model in sorted(result):

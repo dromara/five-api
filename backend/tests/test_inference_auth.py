@@ -60,7 +60,7 @@ async def test_rejected_keys_never_reach_routing_or_billing(client, protocol, ca
     raw = await _setup(fields)
     headers = headers_for(raw) if raw else {"anthropic-version": "2023-06-01"}
     body = {"model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]}
-    with patch("app.services.routing.resolve_with_fallbacks", side_effect=_no_upstream):
+    with patch("app.services.routing.resolve_candidates", side_effect=_no_upstream):
         response = await client.post(path, json=body, headers=headers)
     assert response.status_code == expected
     if protocol == "anthropic":
@@ -77,7 +77,7 @@ async def test_forwarded_for_header_cannot_satisfy_an_ip_allowlist(client, proto
     path, model, headers_for = ENDPOINTS[protocol]
     await _setup({"allowed_ips": ["198.51.100.7"]})
     headers = {**headers_for(RAW), "X-Forwarded-For": "198.51.100.7", "X-Real-IP": "198.51.100.7"}
-    with patch("app.services.routing.resolve_with_fallbacks", side_effect=_no_upstream):
+    with patch("app.services.routing.resolve_candidates", side_effect=_no_upstream):
         response = await client.post(path, headers=headers, json={
             "model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]})
     assert response.status_code == 403

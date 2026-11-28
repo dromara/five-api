@@ -19,7 +19,7 @@ async def verify_settings(page, base, platform_key_ids):
     await expect(raw).to_be_visible()
     await raw.locator(".el-dialog__headerbtn").click()
     await expect(raw).not_to_be_visible()
-    await expect(page.get_by_role("menuitem", name="Platform admins", exact=True)).to_be_visible()
+    await expect(page.get_by_role("menuitem", name="Accounts", exact=True)).to_be_visible()
     await page.goto(base + "/settings")
     await expect(page.get_by_role("tab")).to_have_count(4)
     general = page.locator("#pane-general")

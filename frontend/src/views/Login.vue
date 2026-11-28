@@ -2,6 +2,7 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-toolbar">
+        <ThemeSwitch />
         <LangSwitch />
       </div>
       <div class="login-brand">
@@ -30,6 +31,7 @@ import { useAuthStore } from '@/stores/auth'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '@/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 
 const { t } = useI18n()
 
@@ -58,7 +60,7 @@ async function handleLogin() {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: #f5f6f7;
+  background: var(--fa-page);
 }
 
 .login-toolbar {
@@ -70,9 +72,9 @@ async function handleLogin() {
 .login-card {
   width: min(380px, 100%);
   padding: 16px 28px 24px;
-  border: 1px solid #e6e8ea;
+  border: 1px solid var(--fa-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .login-brand {
@@ -81,19 +83,19 @@ async function handleLogin() {
 
 .login-brand h1 {
   margin: 0;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 20px;
   font-weight: 600;
 }
 
 .login-brand p {
   margin: 6px 0 0;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
 }
 
 .login-card :deep(.el-form-item__label) {
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   font-weight: 500;
 }

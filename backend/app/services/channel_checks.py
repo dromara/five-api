@@ -9,6 +9,7 @@ import httpx
 from app.models import Channel
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.base import read_error_body
+from app.providers.registry import channel_for, channel_protocols
 from app.providers.openai_provider import OpenAIProvider
 from app.schemas.channel import ChannelCheckResult
 from app.services.redaction import redact
@@ -229,20 +230,34 @@ async def _check(provider, model: str, kind: str) -> ChannelCheckResult:
     )
 
 
-async def run_channel_checks(channel: Channel, model: str) -> list[ChannelCheckResult]:
-    """One available upstream key, one model, no failover; each check is bounded to 15s."""
-    kinds = ANTHROPIC_CHECKS if channel.provider == "anthropic" else OPENAI_CHECKS
+async def _checks_on(channel, model: str) -> list[ChannelCheckResult]:
+    """The checks for one protocol address. `channel` is already seen on that protocol."""
+    protocol = channel.provider
+    kinds = ANTHROPIC_CHECKS if protocol == "anthropic" else OPENAI_CHECKS
     provider = None
     try:
-        provider = AnthropicProvider(channel) if channel.provider == "anthropic" else OpenAIProvider(channel)
+        provider = AnthropicProvider(channel) if protocol == "anthropic" else OpenAIProvider(channel)
         async with asyncio.timeout(CHECK_TIMEOUT_SECONDS):
             if not await provider.has_ready_key():
                 raise CheckFailed("All upstream keys on this channel are cooling down")
             await provider.select_key()
-        return [await _check(provider, model, kind) for kind in kinds]
+        results = [await _check(provider, model, kind) for kind in kinds]
     except Exception as exc:
         status = "timeout" if isinstance(exc, (TimeoutError, httpx.TimeoutException)) else "failed"
-        return [ChannelCheckResult(kind=kind, status=status, error=_failure(exc)) for kind in kinds]
+        results = [ChannelCheckResult(kind=kind, status=status, error=_failure(exc)) for kind in kinds]
     finally:
         if provider is not None:
             await provider.close()
+    for result in results:
+        result.protocol = protocol
+    return results
+
+
+async def run_channel_checks(channel: Channel, model: str) -> list[ChannelCheckResult]:
+    """One available upstream key, one model, no failover; each check is bounded to 15s.
+
+    A channel that serves two protocols is checked at both addresses, side by side, in its own protocol first.
+    """
+    views = [channel_for(channel, protocol) for protocol in channel_protocols(channel)]
+    sets = await asyncio.gather(*(_checks_on(view, model) for view in views if view is not None))
+    return [result for results in sets for result in results]

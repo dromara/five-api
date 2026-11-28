@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
 from app.models import APIKey, Channel
-from app.providers.registry import PROVIDER_MAP, enabled_channels, list_available_models
+from app.providers.registry import PROVIDER_MAP, channel_for, enabled_channels, list_available_models
 from app.schemas.openai import ChatCompletionRequest, CompletionRequest, EmbeddingRequest
 from app.services.audit import open_audit, security_exempt
 from app.services.content_filter import collect_request_hits, format_hits
@@ -465,10 +465,11 @@ async def _video_upstream(job: dict, api_key: APIKey, method: str, endpoint: str
 async def _unbilled_video_upstream(job: dict, method: str, endpoint: str, params=None):
     """Unbilled call on the job's channel and key: status, download, delete."""
     channel = await Channel.get_or_none(id=job["channel_id"])
-    provider_cls = PROVIDER_MAP.get(channel.provider) if channel is not None else None
-    if provider_cls is None:
+    # Video jobs live on the OpenAI protocol, which may be a channel's second address.
+    channel = channel_for(channel, "openai") if channel is not None else None
+    if channel is None:
         _channel_unavailable()
-    provider = provider_cls(channel)
+    provider = PROVIDER_MAP["openai"](channel)
     provider.api_key = upstream_key_for(provider.keys, job["key"])
     try:
         resp = await provider.send_raw(endpoint, method=method, params=params)

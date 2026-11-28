@@ -4,6 +4,8 @@ export type ChannelCheckKind = 'models' | 'chat' | 'chat_stream' | 'responses' |
 
 export interface ChannelCheckResult {
   kind: ChannelCheckKind
+  // Which of the channel's protocol addresses this check hit; a channel with two has two sets of checks.
+  protocol?: 'openai' | 'anthropic' | null
   status: 'passed' | 'failed' | 'timeout' | 'skipped'
   status_code: number | null
   latency_ms: number

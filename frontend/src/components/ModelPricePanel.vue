@@ -63,7 +63,7 @@ onMounted(load)
 }
 
 .price-hint {
-  color: #86909c;
+  color: var(--fa-text-3);
   font-size: 12px;
 }
 

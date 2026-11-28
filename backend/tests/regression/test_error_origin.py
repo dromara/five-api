@@ -72,7 +72,7 @@ async def test_upstream_json_error_is_logged_as_channel(client):
     provider.close = AsyncMock()
 
     with patch(
-        "app.services.routing.resolve_with_fallbacks",
+        "app.services.routing.resolve_candidates",
         return_value=[(channel, lambda _: provider)],
     ):
         resp = await client.post(
@@ -104,7 +104,7 @@ async def test_upstream_text_error_is_logged_as_channel(client):
     provider.close = AsyncMock()
 
     with patch(
-        "app.services.routing.resolve_with_fallbacks",
+        "app.services.routing.resolve_candidates",
         return_value=[(channel, lambda _: provider)],
     ):
         resp = await client.post(
@@ -130,7 +130,7 @@ async def test_system_audit_switch_records_content(client):
     provider.close = AsyncMock()
 
     with patch(
-        "app.services.routing.resolve_with_fallbacks",
+        "app.services.routing.resolve_candidates",
         return_value=[(channel, lambda _: provider)],
     ):
         resp = await client.post(

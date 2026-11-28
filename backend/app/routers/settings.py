@@ -25,7 +25,6 @@ class GatewaySettingsBody(BaseModel):
     sticky_session_enabled: bool | None = None
     sticky_session_ttl: int | None = Field(None, ge=60, le=86400)
     routing_strategy: Literal["weighted", "least_busy", "latency"] | None = None
-    model_fallbacks: dict[str, list[str]] | None = None
     auto_cache_control: bool | None = None
 
 

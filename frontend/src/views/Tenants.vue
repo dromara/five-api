@@ -6,22 +6,27 @@
     </div>
     <el-card shadow="never">
       <el-table :data="tenants" v-loading="loading">
-        <el-table-column prop="username" :label="t('login.username')" min-width="140" show-overflow-tooltip />
-        <el-table-column :label="t('tenants.sharedLimits')" min-width="180"><template #default="{ row }">
+        <el-table-column :label="t('login.username')" min-width="150">
+          <template #default="{ row }">
+            <template v-if="row.username">{{ row.username }}</template>
+            <template v-else>{{ row.name }} <el-tag size="small" type="warning" effect="plain">{{ t('tenants.noAccount') }}</el-tag></template>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('tenants.sharedLimits')" min-width="160"><template #default="{ row }">
           {{ limit(row.rpm_limit) }} RPM / {{ limit(row.tpm_limit) }} TPM / {{ limit(row.concurrent_limit) }}
         </template></el-table-column>
-        <el-table-column prop="key_count" label="Keys" width="70" />
-        <el-table-column :label="t('tenants.total')" width="130"><template #default="{ row }">{{ money(row.quota_total) }}</template></el-table-column>
-        <el-table-column :label="t('keys.used')" width="130"><template #default="{ row }">{{ money(row.quota_used) }}</template></el-table-column>
-        <el-table-column :label="t('keys.occupied')" width="130"><template #default="{ row }">{{ money(row.quota_occupied) }}</template></el-table-column>
-        <el-table-column :label="t('keys.remain')" width="130"><template #default="{ row }">{{ money(row.quota_remaining) }}</template></el-table-column>
-        <el-table-column :label="t('common.enabled')" width="90"><template #default="{ row }">
+        <el-table-column prop="key_count" label="Keys" width="60" />
+        <el-table-column :label="t('tenants.total')" width="125"><template #default="{ row }">{{ money(row.quota_total) }}</template></el-table-column>
+        <el-table-column :label="t('keys.used')" width="110"><template #default="{ row }">{{ money(row.quota_used) }}</template></el-table-column>
+        <el-table-column :label="t('keys.occupied')" width="110"><template #default="{ row }">{{ money(row.quota_occupied) }}</template></el-table-column>
+        <el-table-column :label="t('keys.remain')" width="110"><template #default="{ row }">{{ money(row.quota_remaining) }}</template></el-table-column>
+        <el-table-column :label="t('common.enabled')" width="70"><template #default="{ row }">
           <el-switch v-model="row.is_enabled" @change="toggle(row)" />
         </template></el-table-column>
-        <el-table-column :label="t('common.actions')" width="240" fixed="right"><template #default="{ row }">
-          <el-button text @click="edit(row)">{{ t('common.edit') }}</el-button>
-          <el-button text type="primary" @click="openQuota(row)">{{ t('tenants.adjustQuota') }}</el-button>
-          <el-button v-if="row.account_id" text @click="resetPassword(row)">{{ t('tenants.resetPassword') }}</el-button>
+        <el-table-column :label="t('common.actions')" width="250" fixed="right"><template #default="{ row }">
+          <el-button text size="small" @click="edit(row)">{{ t('common.edit') }}</el-button>
+          <el-button text size="small" type="primary" @click="openQuota(row)">{{ t('tenants.adjustQuota') }}</el-button>
+          <el-button v-if="row.account_id" text size="small" @click="resetPassword(row)">{{ t('tenants.resetPassword') }}</el-button>
         </template></el-table-column>
       </el-table>
       <el-pagination :current-page="page" :page-size="20" :total="total" layout="total, prev, pager, next"
@@ -167,7 +172,7 @@ async function openQuota(row: any) {
       occupied: toMicro(fresh.quota_occupied), remaining: toMicro(fresh.quota_remaining),
     }
   } catch (e) { failure(e); return }
-  selectedId.value = row.id; quotaTarget.value = row.username
+  selectedId.value = row.id; quotaTarget.value = row.username || row.name
   quotaMode.value = 'add'; quotaAmount.value = 0; reason.value = ''
   operationId.value = newOperationId(); quotaDialog.value = true
 }

@@ -1,11 +1,10 @@
-"""Channel plan for one proxied request: session binding and fallbacks."""
+"""Channel plan for one proxied request: which channels may serve the requested model, and its session binding."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from app.models import APIKey
-from app.providers.registry import resolve_with_fallbacks
-from app.services.pre_checks import get_effective_allowed_models
+from app.providers.registry import resolve_candidates
 from app.services.sticky_session import get_sticky_channel, make_session_key, session_log_id
 
 
@@ -20,10 +19,11 @@ async def plan_route(
     api_key: APIKey, model: str, protocol: str, headers: Mapping[str, str], body: dict,
 ) -> RoutePlan:
     session_key = await make_session_key(api_key.id, headers, body)
-    candidates = await resolve_with_fallbacks(
+    # Only channels that serve the requested model are candidates. A request is never moved to a different model:
+    # the customer asked for one, is priced for one, and is billed for the one that answered.
+    candidates = await resolve_candidates(
         model, preferred_protocol=protocol,
         sticky_channel_id=await get_sticky_channel(session_key),
-        allowed_models=await get_effective_allowed_models(api_key),
         channel_ids=api_key.channel_ids or None,
     )
     return RoutePlan(

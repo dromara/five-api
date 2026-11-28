@@ -10,13 +10,13 @@ const viewComponents: Record<NavigationName, () => Promise<unknown>> = {
   Channels: () => import('@/views/Channels.vue'),
   Models: () => import('@/views/Models.vue'),
   ApiKeys: () => import('@/views/ApiKeys.vue'),
-  Tenants: () => import('@/views/Tenants.vue'),
+  Accounts: () => import('@/views/Accounts.vue'),
   ModelGroups: () => import('@/views/ModelGroups.vue'),
   ModelPrices: () => import('@/views/ModelPrices.vue'),
+  ModelQuality: () => import('@/views/ModelQuality.vue'),
   Logs: () => import('@/views/Logs.vue'),
   Audit: () => import('@/views/Audit.vue'),
   Security: () => import('@/views/Security.vue'),
-  Admins: () => import('@/views/Admins.vue'),
   Settings: () => import('@/views/Settings.vue'),
 }
 
@@ -46,6 +46,9 @@ const router = createRouter({
             tenantAccess: item.tenantAccess,
           },
         })),
+        // The two account screens became tabs of /accounts; old links keep working.
+        { path: 'tenants', redirect: '/accounts?tab=tenants' },
+        { path: 'admins', redirect: '/accounts?tab=admins' },
         {
           path: 'forbidden',
           name: 'AccessDenied',

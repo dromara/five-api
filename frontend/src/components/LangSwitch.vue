@@ -14,16 +14,16 @@ const { t, locale } = useI18n()
 <style scoped>
 .lang-switch {
   display: inline-flex;
-  border: 1px solid #e6e8ea;
+  border: 1px solid var(--fa-border);
   border-radius: 6px;
   overflow: hidden;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .lang-switch button {
   border: 0;
   background: transparent;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 12px;
   line-height: 1;
   padding: 6px 8px;
@@ -31,7 +31,7 @@ const { t, locale } = useI18n()
 }
 
 .lang-switch button.active {
-  background: #e8f3ff;
+  background: var(--fa-primary-soft);
   color: #1677ff;
   font-weight: 600;
 }

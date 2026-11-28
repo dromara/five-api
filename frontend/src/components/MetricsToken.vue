@@ -1,5 +1,5 @@
 <template>
-  <el-card v-loading="loading" shadow="never" class="metrics-card">
+  <el-card v-loading="showMask" shadow="never" class="metrics-card">
     <h4>{{ t('metrics.title') }}</h4>
     <p class="hint">{{ t('metrics.subtitle') }}</p>
     <div class="token-row">
@@ -17,12 +17,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { metricsTokenApi } from '@/api/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
+import { useDelayedFlag } from '@/utils/delayedFlag'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.isPlatformAdmin)
 const token = ref('')
 const loading = ref(false)
+const showMask = useDelayedFlag(loading)
 const resetting = ref(false)
 
 const example = computed(() => [
@@ -86,14 +88,14 @@ h4 {
   margin: 0;
   font-size: 14px;
   font-weight: 650;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .hint {
   margin: 6px 0 12px;
   font-size: 13px;
   line-height: 1.5;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 .token-row {
@@ -113,9 +115,9 @@ h4 {
   max-width: 640px;
   font-size: 12px;
   line-height: 1.6;
-  background: #f5f6f7;
+  background: var(--fa-page);
   border-radius: 6px;
-  color: #1c1f23;
+  color: var(--fa-text);
   overflow-x: auto;
 }
 </style>

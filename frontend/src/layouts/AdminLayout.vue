@@ -12,7 +12,7 @@
         @select="mobileMenuOpen = false"
       >
         <template v-for="group in visibleNavigation" :key="group.id">
-          <el-menu-item-group v-if="group.titleKey" :title="t(group.titleKey)">
+          <el-menu-item-group v-if="group.titleKey" :title="t(!auth.isPlatformAdmin && group.tenantTitleKey ? group.tenantTitleKey : group.titleKey)">
             <el-menu-item
               v-for="item in group.items"
               :key="item.path"
@@ -41,6 +41,7 @@
           </el-button>
         </div>
         <div class="header-right">
+          <ThemeSwitch />
           <LangSwitch />
           <el-dropdown trigger="click">
             <div class="user-info">
@@ -74,7 +75,8 @@ import type { NavigationIcon } from '@/config/navigation'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
-import { DataBoard, Connection, Key, Document, PriceTag, Menu, FolderOpened, Lock, Expand, User, Warning, Memo, Setting, UserFilled, TrendCharts, Guide } from '@element-plus/icons-vue'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
+import { DataAnalysis, DataBoard, Connection, Key, Document, PriceTag, Menu, FolderOpened, Lock, Expand, User, Warning, Memo, Setting, UserFilled, TrendCharts, Guide } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,6 +89,7 @@ const navigationIcons: Record<NavigationIcon, unknown> = {
   onboarding: Guide,
   channels: Connection,
   models: Menu,
+  quality: DataAnalysis,
   keys: Key,
   teams: UserFilled,
   groups: FolderOpened,
@@ -124,7 +127,7 @@ function handleLogout() {
 .admin-shell {
   height: 100vh;
   overflow: hidden;
-  background: #f5f6f7;
+  background: var(--fa-page);
 }
 
 .content-shell {
@@ -141,8 +144,8 @@ function handleLogout() {
   flex: 0 0 200px;
   flex-direction: column;
   overflow: hidden;
-  background: #fff;
-  border-right: 1px solid #e6e8ea;
+  background: var(--fa-bg);
+  border-right: 1px solid var(--fa-border);
   transition: transform 0.2s ease;
 }
 
@@ -152,13 +155,13 @@ function handleLogout() {
   display: flex;
   align-items: center;
   padding: 0 16px;
-  border-bottom: 1px solid #e6e8ea;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .logo-text {
   font-size: 15px;
   font-weight: 650;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .top-header {
@@ -168,8 +171,8 @@ function handleLogout() {
   align-items: center;
   justify-content: space-between;
   padding: 0 16px;
-  background: #fff;
-  border-bottom: 1px solid #e6e8ea;
+  background: var(--fa-bg);
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .header-left {
@@ -179,7 +182,7 @@ function handleLogout() {
 }
 
 .context-title {
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -203,7 +206,7 @@ function handleLogout() {
 }
 
 .user-info:hover {
-  background: #f5f6f7;
+  background: var(--fa-page);
 }
 
 .user-avatar {
@@ -228,7 +231,7 @@ function handleLogout() {
 .user-name {
   max-width: 120px;
   overflow: hidden;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   text-overflow: ellipsis;
 }
@@ -236,7 +239,7 @@ function handleLogout() {
 .user-role {
   max-width: 120px;
   overflow: hidden;
-  color: #8a9099;
+  color: var(--fa-text-3);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -252,7 +255,7 @@ function handleLogout() {
   min-height: 0;
   padding: 16px;
   overflow-y: auto;
-  background: #f5f6f7;
+  background: var(--fa-page);
   scrollbar-color: #d0d3d6 transparent;
   scrollbar-width: thin;
 }
@@ -262,7 +265,7 @@ function handleLogout() {
   flex: 1;
   overflow-x: hidden;
   overflow-y: auto;
-  background: #fff;
+  background: var(--fa-bg);
   border-right: none;
   padding: 8px;
 }
@@ -273,25 +276,25 @@ function handleLogout() {
   margin: 2px 0;
   border-radius: 6px;
   font-size: 14px;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 :deep(.el-menu-item-group__title) {
   padding: 12px 8px 4px !important;
-  color: #8a9099;
+  color: var(--fa-text-3);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
 
 :deep(.el-menu-item.is-active) {
-  background: #e8f3ff !important;
+  background: var(--fa-primary-soft) !important;
   color: #1677ff !important;
 }
 
 :deep(.el-menu-item .el-icon) {
   font-size: 16px;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 :deep(.el-menu-item.is-active .el-icon) {
@@ -299,8 +302,8 @@ function handleLogout() {
 }
 
 :deep(.el-menu-item:hover) {
-  background: #f5f6f7;
-  color: #1c1f23;
+  background: var(--fa-page);
+  color: var(--fa-text);
 }
 
 @media (max-width: 900px) {

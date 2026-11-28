@@ -158,45 +158,25 @@ def default_gateway_config() -> dict:
         "sticky_session_enabled": bool(settings.STICKY_SESSION_ENABLED),
         "sticky_session_ttl": _clamp_int(settings.STICKY_SESSION_TTL, 900, 60, 86400),
         "routing_strategy": "weighted",
-        "model_fallbacks": {},
         "auto_cache_control": False,
+        # Availability checks are cheap and on by default. The degradation checks (pelican drawing, question
+        # test) cost real upstream tokens every run, so each one is off until an administrator turns it on.
         "model_checks": {"health_enabled": True, "health_interval_seconds": 900,
-                         "capability_enabled": True, "capability_interval_seconds": 86400},
+                         "capability_enabled": False, "capability_interval_seconds": 86400,
+                         "svg_enabled": False, "svg_interval_seconds": 3600},
     }
 
 
 ROUTING_STRATEGIES = ("weighted", "least_busy", "latency")
-MAX_FALLBACKS = 5
-MAX_FALLBACK_RULES = 200
-
-
-def _model_name(value) -> str:
-    return " ".join(str(value or "").split())[:64]
-
-
-def _normalize_fallbacks(value) -> dict[str, list[str]]:
-    if not isinstance(value, dict):
-        return {}
-    rules: dict[str, list[str]] = {}
-    for source, targets in list(value.items())[:MAX_FALLBACK_RULES]:
-        name = _model_name(source)
-        if not name or not isinstance(targets, list):
-            continue
-        chain: list[str] = []
-        for target in targets:
-            target_name = _model_name(target)
-            if target_name and target_name != name and target_name not in chain:
-                chain.append(target_name)
-        if chain:
-            rules[name] = chain[:MAX_FALLBACKS]
-    return rules
-
-
 def _normalize_gateway(value) -> dict:
     defaults = default_gateway_config()
     raw = value if isinstance(value, dict) else {}
     enabled = raw.get("sticky_session_enabled", defaults["sticky_session_enabled"])
     checks = raw.get("model_checks") if isinstance(raw.get("model_checks"), dict) else {}
+    # The degradation checks were rebuilt and cost far more per run (the old question test was three tiny
+    # requests, the new one is twenty long ones). An "on" saved under the old defaults must not silently start
+    # spending: it only counts once an administrator has saved the schedule settings under the new meaning.
+    confirmed = bool(checks.get("degradation_v2"))
     return {
         "log_retention_days": _clamp_int(raw.get("log_retention_days"), defaults["log_retention_days"], 0, 3650),
         "channel_health_threshold": _clamp_int(
@@ -212,13 +192,15 @@ def _normalize_gateway(value) -> dict:
             if raw.get("routing_strategy") in ROUTING_STRATEGIES
             else defaults["routing_strategy"]
         ),
-        "model_fallbacks": _normalize_fallbacks(raw.get("model_fallbacks")),
         "auto_cache_control": bool(raw.get("auto_cache_control", defaults["auto_cache_control"])),
         "model_checks": {
             "health_enabled": bool(checks.get("health_enabled", True)),
             "health_interval_seconds": _clamp_int(checks.get("health_interval_seconds"), 900, 60, 86400),
-            "capability_enabled": bool(checks.get("capability_enabled", True)),
-            "capability_interval_seconds": _clamp_int(checks.get("capability_interval_seconds"), 86400, 3600, 604800),
+            "capability_enabled": confirmed and bool(checks.get("capability_enabled", False)),
+            "capability_interval_seconds": _clamp_int(checks.get("capability_interval_seconds"), 86400, 1800, 604800),
+            "svg_enabled": confirmed and bool(checks.get("svg_enabled", False)),
+            "svg_interval_seconds": _clamp_int(checks.get("svg_interval_seconds"), 3600, 1800, 604800),
+            "degradation_v2": confirmed,
         },
     }
 

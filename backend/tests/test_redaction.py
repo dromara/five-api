@@ -102,7 +102,7 @@ async def test_stored_audit_content_has_secrets_removed(client):
     provider.apply_model_mapping = lambda model: model
     provider.close = AsyncMock()
 
-    with patch("app.services.routing.resolve_with_fallbacks", return_value=[(channel, lambda _: provider)]):
+    with patch("app.services.routing.resolve_candidates", return_value=[(channel, lambda _: provider)]):
         resp = await client.post(
             "/v1/chat/completions",
             json={"model": "gpt-4o", "messages": [{"role": "user", "content": f"deploy with {AWS} please"}]},

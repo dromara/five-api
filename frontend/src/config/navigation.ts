@@ -5,13 +5,13 @@ export type NavigationName =
   | 'Channels'
   | 'Models'
   | 'ApiKeys'
-  | 'Tenants'
+  | 'Accounts'
   | 'ModelGroups'
+  | 'ModelQuality'
   | 'ModelPrices'
   | 'Logs'
   | 'Audit'
   | 'Security'
-  | 'Admins'
   | 'Settings'
 
 export type NavigationIcon =
@@ -20,6 +20,7 @@ export type NavigationIcon =
   | 'onboarding'
   | 'channels'
   | 'models'
+  | 'quality'
   | 'keys'
   | 'teams'
   | 'groups'
@@ -33,14 +34,16 @@ export type NavigationIcon =
 export interface NavigationItem {
   path: string
   name: NavigationName
-  titleKey: 'nav.overview' | 'nav.insights' | 'nav.reconcile' | 'nav.onboarding' | 'nav.channels' | 'nav.models' | 'nav.keys' | 'nav.tenants' | 'nav.groups' | 'nav.pricing' | 'nav.logs' | 'nav.audit' | 'nav.security' | 'nav.admins' | 'nav.settings'
+  titleKey: 'nav.overview' | 'nav.insights' | 'nav.reconcile' | 'nav.onboarding' | 'nav.channels' | 'nav.models' | 'nav.modelQuality' | 'nav.keys' | 'nav.accounts' | 'nav.groups' | 'nav.pricing' | 'nav.logs' | 'nav.audit' | 'nav.security' | 'nav.settings'
   tenantAccess?: boolean
   icon: NavigationIcon
 }
 
 export interface NavigationGroup {
   id: string
-  titleKey?: 'nav.upstream' | 'nav.access' | 'nav.accounts' | 'nav.operations' | 'nav.system'
+  titleKey?: 'nav.upstream' | 'nav.billingGroup' | 'nav.access' | 'nav.operations' | 'nav.system'
+  // Shown instead of titleKey to tenants, who see only part of the group.
+  tenantTitleKey?: 'nav.accessTenant'
   items: NavigationItem[]
 }
 
@@ -53,29 +56,34 @@ export const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
+    // Where requests are served from: the upstream channels, what they offer, and how good it is.
     id: 'upstream',
     titleKey: 'nav.upstream',
     items: [
       { path: '/channels', name: 'Channels', titleKey: 'nav.channels', icon: 'channels' },
       { path: '/models', name: 'Models', titleKey: 'nav.models', icon: 'models' },
-      { path: '/model-prices', name: 'ModelPrices', titleKey: 'nav.pricing', icon: 'pricing' },
+      { path: '/model-quality', name: 'ModelQuality', titleKey: 'nav.modelQuality', icon: 'quality' },
     ],
   },
   {
-    id: 'access',
-    titleKey: 'nav.access',
+    // What customers are charged and which models a key may use: configuration of prices and model groups.
+    id: 'billing',
+    titleKey: 'nav.billingGroup',
     items: [
-      { path: '/onboarding', name: 'Onboarding', titleKey: 'nav.onboarding', icon: 'onboarding' },
-      { path: '/keys', name: 'ApiKeys', tenantAccess: true, titleKey: 'nav.keys', icon: 'keys' },
+      { path: '/model-prices', name: 'ModelPrices', titleKey: 'nav.pricing', icon: 'pricing' },
       { path: '/model-groups', name: 'ModelGroups', titleKey: 'nav.groups', icon: 'groups' },
     ],
   },
   {
-    id: 'accounts',
-    titleKey: 'nav.accounts',
+    // The customers and how they connect. A tenant only has API Key here, so the title reads "Access" for them.
+    id: 'access',
+    titleKey: 'nav.access',
+    tenantTitleKey: 'nav.accessTenant',
     items: [
-      { path: '/tenants', name: 'Tenants', titleKey: 'nav.tenants', icon: 'teams' },
-      { path: '/admins', name: 'Admins', titleKey: 'nav.admins', icon: 'admins' },
+      // Tenant accounts and platform admins are two tabs of one page.
+      { path: '/accounts', name: 'Accounts', titleKey: 'nav.accounts', icon: 'teams' },
+      { path: '/onboarding', name: 'Onboarding', titleKey: 'nav.onboarding', icon: 'onboarding' },
+      { path: '/keys', name: 'ApiKeys', tenantAccess: true, titleKey: 'nav.keys', icon: 'keys' },
     ],
   },
   {

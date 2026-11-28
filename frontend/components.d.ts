@@ -72,6 +72,8 @@ declare module 'vue' {
     SettlementNotice: typeof import('./src/components/SettlementNotice.vue')['default']
     SettlementStatus: typeof import('./src/components/SettlementStatus.vue')['default']
     TemporaryPasswordDialog: typeof import('./src/components/TemporaryPasswordDialog.vue')['default']
+    ThemeSwitch: typeof import('./src/components/ThemeSwitch.vue')['default']
+    UsageCharts: typeof import('./src/components/UsageCharts.vue')['default']
     WindowLimitsInput: typeof import('./src/components/WindowLimitsInput.vue')['default']
     WindowUsage: typeof import('./src/components/WindowUsage.vue')['default']
   }

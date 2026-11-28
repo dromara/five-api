@@ -55,6 +55,6 @@ function update(window: string, value: number | null | undefined) {
 .window-label {
   font-size: 12px;
   line-height: 18px;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 </style>

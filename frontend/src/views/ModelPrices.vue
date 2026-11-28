@@ -279,7 +279,7 @@ onMounted(() => { load(); loadUnpriced() })
 <style scoped>
 .form-hint {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--fa-text-3);
   line-height: 1.5;
   margin-top: 4px;
 }
@@ -295,7 +295,7 @@ onMounted(() => { load(); loadUnpriced() })
   align-items: center;
   justify-content: space-between;
   padding: 6px 0;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .unpriced-item:last-child {
@@ -316,8 +316,8 @@ onMounted(() => { load(); loadUnpriced() })
 
 .channel-tag {
   font-size: 11px;
-  color: #94a3b8;
-  background: #f1f5f9;
+  color: var(--fa-text-3);
+  background: var(--fa-soft);
   padding: 1px 6px;
   border-radius: 3px;
 }

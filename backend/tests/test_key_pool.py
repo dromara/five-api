@@ -111,59 +111,35 @@ async def test_channel_response_reports_key_count(client, admin_token):
     assert body["api_key"].endswith("(+1)")
 
 
-async def test_model_fallback_after_primary_fails(client, admin_token):
-    from app.models import ModelPrice, RequestLog
+async def test_a_failed_model_is_never_replaced_by_another_one(client, admin_token):
+    """An older version could move a request to a different model once every channel of the requested one failed.
+    That was removed: the customer asked for one model, is priced for one, and must not be silently served another.
+    Rules left in a stored configuration are ignored."""
+    from app.models import ModelPrice, RequestLog, SystemSetting
     from app.services.settings_service import clear_settings_cache
     await ModelPrice.create(model="big-model")
-
-    await Channel.create(
-        name="opus", provider="openai", base_url="https://api.openai.test",
-        api_key="sk-a", models=["big-model"], timeout=60, max_retries=0,
-    )
-    await Channel.create(
-        name="sonnet", provider="openai", base_url="https://api.openai.test",
-        api_key="sk-b", models=["small-model"], timeout=60,
-        model_mapping={"small-model": "small-model-2026"},
-    )
-    await APIKey.create(tenant_id=(await create_test_tenant()).id,
-        name="fb-key", key_hash=hash_api_key(RAW_KEY), key_prefix=RAW_KEY[:8],
-        quota_total=Decimal("-1"),
-    )
-    await ModelPrice.create(model="small-model-2026", prompt_price=Decimal("1000000"), completion_price=Decimal("0"))
-    saved = await client.put(
-        "/api/settings",
-        json={
-            "log_retention_days": 90, "channel_health_threshold": 3,
-            "channel_health_check_interval": 60, "sticky_session_enabled": True,
-            "sticky_session_ttl": 900,
-            "model_fallbacks": {"big-model": ["small-model", "big-model", "small-model"]},
-        },
-        headers=auth_header(admin_token),
-    )
-    assert saved.json()["model_fallbacks"] == {"big-model": ["small-model"]}
+    await ModelPrice.create(model="small-model", prompt_price=Decimal("1000000"))
+    await Channel.create(name="opus", provider="openai", base_url="https://api.openai.test",
+                         api_key="sk-a", models=["big-model"], timeout=60, max_retries=0)
+    await Channel.create(name="sonnet", provider="openai", base_url="https://api.openai.test",
+                         api_key="sk-b", models=["small-model"], timeout=60)
+    await APIKey.create(tenant_id=(await create_test_tenant()).id, name="fb-key", key_hash=hash_api_key(RAW_KEY),
+                        key_prefix=RAW_KEY[:8], quota_total=Decimal("-1"))
+    await SystemSetting.update_or_create(key="gateway", defaults={"value": {
+        "model_fallbacks": {"big-model": ["small-model"]}}})
     clear_settings_cache()
 
-    http = _http(_resp(503, {"error": {"message": "overloaded"}}), _resp(200, OK))
+    http = _http(_resp(503, {"error": {"message": "overloaded"}}))
     with patch("app.providers.base._shared_http_client", return_value=http):
-        resp = await client.post(
-            "/v1/chat/completions",
-            json={"model": "big-model", "messages": [{"role": "user", "content": "hi"}]},
-            headers=auth_header(RAW_KEY),
-        )
-    assert resp.status_code == 200
-    sent = [call.kwargs["json"]["model"] for call in http.post.await_args_list]
-    assert sent == ["big-model", "small-model-2026"]
-    log = await RequestLog.get()
-    assert (log.model_requested, log.model_actual, log.failed_over) == ("big-model", "small-model-2026", True)
-    assert log.cost == Decimal("1")
-
-    keep = await client.put(
-        "/api/settings",
-        json={
-            "log_retention_days": 30, "channel_health_threshold": 3,
-            "channel_health_check_interval": 60, "sticky_session_enabled": True,
-            "sticky_session_ttl": 900,
-        },
-        headers=auth_header(admin_token),
-    )
-    assert keep.json()["model_fallbacks"] == {"big-model": ["small-model"]}
+        resp = await client.post("/v1/chat/completions",
+                                 json={"model": "big-model", "messages": [{"role": "user", "content": "hi"}]},
+                                 headers=auth_header(RAW_KEY))
+    assert resp.status_code >= 500  # the request fails; it is not answered by another model
+    assert [call.kwargs["json"]["model"] for call in http.post.await_args_list] == ["big-model"]
+    assert not await RequestLog.filter(model_actual="small-model").exists()
+    shown = (await client.get("/api/settings", headers=auth_header(admin_token))).json()
+    assert "model_fallbacks" not in shown
+    # Clients that still send the removed field are not rejected; it is just ignored.
+    sent = await client.put("/api/settings", json={"log_retention_days": 30, "model_fallbacks": {"a": ["b"]}},
+                            headers=auth_header(admin_token))
+    assert sent.status_code == 200 and "model_fallbacks" not in sent.json()

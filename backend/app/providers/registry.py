@@ -69,8 +69,39 @@ async def _channel_deleted(*_args) -> None:
     clear_channel_cache()
 
 
-OPENAI_PROTOCOL_PROVIDERS = {"openai"}
-ANTHROPIC_PROTOCOL_PROVIDERS = {"anthropic"}
+OTHER_PROTOCOL = {"openai": "anthropic", "anthropic": "openai"}
+
+
+def channel_protocols(channel) -> list[str]:
+    """The wire protocols a channel can serve, its own first. A channel with `other_base_url` serves both."""
+    protocols = [channel.provider]
+    if getattr(channel, "other_base_url", None) and channel.provider in OTHER_PROTOCOL:
+        protocols.append(OTHER_PROTOCOL[channel.provider])
+    return protocols
+
+
+class ChannelView:
+    """A channel as seen on one wire protocol: the same account, keys, models, prices and health, with that
+    protocol's address and name. Providers read `provider` and `base_url` from the channel they are given, so this
+    is all they need. It only reads: anything else, `save()` included, goes to the real channel, so the swapped
+    address can never be written back."""
+
+    def __init__(self, channel: Channel, protocol: str, base_url: str):
+        self._channel = channel
+        self.provider = protocol
+        self.base_url = base_url
+
+    def __getattr__(self, name):
+        return getattr(self._channel, name)
+
+
+def channel_for(channel: Channel, protocol: str):
+    """The channel seen on `protocol`, or None when it has no endpoint for it."""
+    if channel.provider == protocol:
+        return channel
+    if protocol in channel_protocols(channel):
+        return ChannelView(channel, protocol, channel.other_base_url)
+    return None
 
 
 def _promote_sticky(
@@ -98,26 +129,20 @@ async def resolve_candidates(
     channel_ids 非空时只在这些渠道里选，包括故障转移，不会落到 Key 未选择的渠道。
 
     只在同一种线协议内做故障转移。跨协议转换会丢掉 thinking、tool_use 和 Beta
-    字段，不作为备选。各组内按 priority 降序 + weight 加权随机。
+    字段，不作为备选；同时带两个协议地址的渠道，按请求的协议用对应的地址，仍是原生透传。
+    各组内按 priority 降序 + weight 加权随机。
     若传入 sticky_channel_id 且该渠道仍在候选里，则将其提到最前。
     """
     from app.services.channel_health import is_channel_healthy
     from app.services.channel_stats import load_scores
     from app.services.settings_service import gateway_config
 
-    if preferred_protocol == "openai":
-        preferred_providers = OPENAI_PROTOCOL_PROVIDERS
-    elif preferred_protocol == "anthropic":
-        preferred_providers = ANTHROPIC_PROTOCOL_PROVIDERS
-    else:
-        preferred_providers = None
-
     channels = await enabled_channels()
     if channel_ids:
         channels = [ch for ch in channels if ch.id in channel_ids]
     candidates = [ch for ch in channels if model in (ch.models or [])]
-    if preferred_providers is not None:
-        candidates = [ch for ch in candidates if ch.provider in preferred_providers]
+    if preferred_protocol in OTHER_PROTOCOL:
+        candidates = [ch for ch in candidates if preferred_protocol in channel_protocols(ch)]
 
     # 过滤掉被熔断的渠道
     healthy_candidates = []
@@ -159,10 +184,12 @@ async def resolve_candidates(
             # Stable sort: equal scores keep the weighted order.
             ordered.sort(key=lambda ch: scores.get(ch.id, 0.0))
         for ch in ordered:
-            provider_cls = PROVIDER_MAP.get(ch.provider)
+            # With a protocol asked for, a channel that serves both is used at that protocol's address.
+            seen = channel_for(ch, preferred_protocol) if preferred_protocol in OTHER_PROTOCOL else ch
+            provider_cls = PROVIDER_MAP.get(seen.provider) if seen is not None else None
             if provider_cls is None:
                 continue
-            result.append((ch, provider_cls))
+            result.append((seen, provider_cls))
 
     if not result:
         raise HTTPException(
@@ -179,54 +206,6 @@ async def resolve_candidates(
     if sticky_channel_id is not None:
         result = _promote_sticky(result, sticky_channel_id)
 
-    return result
-
-
-def _serving(provider_cls: type[BaseProvider], model: str):
-    def build(channel: Channel) -> BaseProvider:
-        provider = provider_cls(channel)
-        provider.model_override = model
-        return provider
-
-    build.serving_model = model
-
-    return build
-
-
-async def resolve_with_fallbacks(
-    model: str,
-    preferred_protocol: str | None = None,
-    sticky_channel_id: int | None = None,
-    allowed_models: list[str] | None = None,
-    channel_ids: list[int] | None = None,
-) -> list[tuple[Channel, type[BaseProvider]]]:
-    """Primary candidates first, then each configured fallback model in order.
-
-    Failover walks the list on retryable errors, so the next model is tried
-    only after every channel of the previous one failed.
-    """
-    from app.services.settings_service import gateway_config
-
-    chain = (await gateway_config()).get("model_fallbacks", {}).get(model, [])
-    chain = [target for target in chain if target != model]
-    if allowed_models is not None:
-        chain = [target for target in chain if target in allowed_models]
-    result: list = []
-    first_error: HTTPException | None = None
-    for index, target in enumerate([model, *chain]):
-        try:
-            found = await resolve_candidates(
-                target, preferred_protocol, sticky_channel_id if index == 0 else None, channel_ids
-            )
-        except HTTPException as exc:
-            first_error = first_error or exc
-            continue
-        if index == 0:
-            result.extend(found)
-        else:
-            result.extend((channel, _serving(provider_cls, target)) for channel, provider_cls in found)
-    if not result and first_error is not None:
-        raise first_error
     return result
 
 

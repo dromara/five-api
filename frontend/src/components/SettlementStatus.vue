@@ -69,12 +69,12 @@ onMounted(load)
 
 <style scoped>
 .recovery-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; }
-h4 { margin: 0; font-size: 15px; color: #1c1f23; }
-.hint { margin: 8px 0 0; color: #646a73; line-height: 1.6; font-size: 13px; }
+h4 { margin: 0; font-size: 15px; color: var(--fa-text); }
+.hint { margin: 8px 0 0; color: var(--fa-text-2); line-height: 1.6; font-size: 13px; }
 .recovery-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 22px 0; }
-.status-card { text-align: left; padding: 16px; border: 1px solid #e5e9ef; border-radius: 8px; background: #fafbfc; cursor: pointer; color: #646a73; }
-.status-card strong { display: block; margin-top: 8px; color: #1c1f23; font-size: 26px; font-weight: 600; }
-.status-card.selected { border-color: #92beed; background: #f3f8ff; }
+.status-card { text-align: left; padding: 16px; border: 1px solid var(--fa-border); border-radius: 8px; background: var(--fa-soft); cursor: pointer; color: var(--fa-text-2); }
+.status-card strong { display: block; margin-top: 8px; color: var(--fa-text); font-size: 26px; font-weight: 600; }
+.status-card.selected { border-color: #92beed; background: var(--fa-primary-soft); }
 .status-card.failed strong { color: #c83c3c; }
 .status-card.uncertain strong { color: #b7791f; }
 .state-filters { margin-bottom: 18px; }

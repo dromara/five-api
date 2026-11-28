@@ -1,4 +1,5 @@
 import json
+import random
 import re
 from decimal import Decimal
 from unittest.mock import patch
@@ -7,7 +8,7 @@ import httpx
 import pytest
 
 from app.models import Channel, ManagementEvent, ModelPrice, ModelProbe, RequestLog, Settlement
-from app.services import settlements
+from app.services import question_check, settlements
 from app.services.billing_quotes import quote_cost, selling_quote
 from app.services.quota import begin_request_budget
 from tests.conftest import auth_header, create_tenant_account
@@ -114,28 +115,37 @@ async def probe_channel(provider="openai", model="gpt-4o"):
                                 api_key="upstream-credential-that-must-stay-private")
 
 
+# Questions are random in production. Tests pin them so the fake upstream can answer exactly what is asked.
+FIXED_QUESTIONS = question_check.build(random.Random(1))
+
+
+def _answer(question):
+    """A correct reply; the two writing tasks check their text, so `expected` is only a description of it."""
+    if question.name == "word_constraints":
+        letter, size = re.search(r'letter "(\w)" and have exactly (\d+) letters', question.prompt).groups()
+        return ", ".join(letter + c * (int(size) - 1) for c in "abcde")
+    if question.name == "constrained_writing":
+        count, _, spot, anchor = re.search(r'exactly (\d+) words in which no word contains the letter "(\w)" and word number (\d+) is "(\w+)"', question.prompt).groups()
+        words = ["ok"] * int(count)
+        words[int(spot) - 1] = anchor
+        return " ".join(words)
+    return question.expected
+
+
+ANSWERS = {question.prompt: _answer(question) for question in FIXED_QUESTIONS}
+
+
+def fixed_questions():
+    return patch("app.services.question_check.build", return_value=FIXED_QUESTIONS)
+
+
 def synthetic_response(body, anthropic=False, wrong=False):
-    prompt = body["messages"][0]["content"]
-    if body.get("tools"):
-        match = re.search(r"(\d+) \* (\d+) \+ (\d+)", prompt)
-        a, b, c = map(int, match.groups())
-        answer = {"answer": a*b+c}
-        if anthropic:
-            return {"content": [{"type": "tool_use", "name": "report_result", "id": "tool-1", "input": answer}]}
-        return {"choices": [{"message": {"content": None, "tool_calls": [{"type": "function",
-                    "function": {"name": "report_result", "arguments": json.dumps(answer)}}]}}]}
-    if "JSON object" in prompt:
-        match = re.search(r"(\d+) \* (\d+) \+ (\d+)", prompt)
-        a, b, c = map(int, match.groups())
-        nonce = re.search(r"FIVE_[a-z0-9]+", prompt).group()
-        text = json.dumps({"answer": a*b+c, "marker": nonce})
-    elif "FIVE_" in prompt:
-        text = re.search(r"FIVE_[a-z0-9]+", prompt).group()
-    else:
-        text = "OK"
-    if wrong:
-        text = "wrong answer"
-    return {"content": [{"type": "text", "text": text}]} if anthropic else {"choices": [{"message": {"content": text}}]}
+    text = "wrong answer" if wrong else ANSWERS.get(body["messages"][0]["content"], "OK")
+    if anthropic:
+        return {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+                "usage": {"input_tokens": 16, "output_tokens": 5, "cache_read_input_tokens": 4}}
+    return {"choices": [{"message": {"content": text}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 20, "completion_tokens": 5, "prompt_tokens_details": {"cached_tokens": 4}}}
 
 
 @pytest.mark.parametrize("provider,model", [("openai", "gpt-4o"), ("anthropic", "claude-sonnet-4-6")])
@@ -147,12 +157,18 @@ async def test_capability_checks_execute_real_protocol_and_persist_evidence(clie
         return httpx.Response(200, json=synthetic_response(body, provider == "anthropic"),
                               request=httpx.Request("POST", "https://probe.test"))
     http = upstream(respond)
-    with patch("app.providers.base._shared_http_client", return_value=http):
+    await ModelPrice.create(model=model, prompt_price=Decimal("2"), completion_price=Decimal("10"), cached_price=Decimal("0.5"))
+    with patch("app.providers.base._shared_http_client", return_value=http), fixed_questions():
         result = await client.post("/api/models/probe", json={"channel_id": channel.id, "model": model, "kind": "capability"},
                                    headers=auth_header(admin_token))
     assert result.status_code == 200
     assert result.json()["score"] == 100 and result.json()["status"] == "passed"
-    assert len(result.json()["checks"]) == http.post.await_count == 3
+    assert result.json()["suite_version"] == "questions-v3"
+    assert len(result.json()["checks"]) == http.post.await_count == 18
+    # Eighteen requests of 20 prompt (4 cached) and 5 completion tokens, priced at this channel's selling price.
+    usage = result.json()["usage"]
+    assert (usage["requests"], usage["prompt"], usage["completion"], usage["cached"]) == (18, 360, 90, 72)
+    assert result.json()["cost"] == pytest.approx(288 * 2 / 1e6 + 72 * 0.5 / 1e6 + 90 * 10 / 1e6)
     assert "upstream-credential" not in json.dumps(result.json())
     history = await client.get("/api/models/probes", params={"channel_id": channel.id, "model": model},
                                 headers=auth_header(admin_token))
@@ -160,13 +176,14 @@ async def test_capability_checks_execute_real_protocol_and_persist_evidence(clie
 
 
 async def test_capability_failure_is_a_reference_and_does_not_disable_channel(client, admin_token):
-    channel = await probe_channel()
+    channel = await probe_channel(model="private-llm")
     def respond(url, **kwargs):
         return httpx.Response(200, json=synthetic_response(kwargs["json"], wrong=True), request=httpx.Request("POST", url))
-    with patch("app.providers.base._shared_http_client", return_value=upstream(respond)):
-        result = await client.post("/api/models/probe", json={"channel_id": channel.id, "model": "gpt-4o", "kind": "capability"},
+    with patch("app.providers.base._shared_http_client", return_value=upstream(respond)), fixed_questions():
+        result = await client.post("/api/models/probe", json={"channel_id": channel.id, "model": "private-llm", "kind": "capability"},
                                    headers=auth_header(admin_token))
-    assert result.json()["score"] == 33 and result.json()["status"] == "review"
+    assert result.json()["score"] <= 10 and result.json()["status"] == "review"
+    assert result.json()["cost"] is None  # not in the price catalog and no selling price set: no estimate, no guess
     assert (await Channel.get(id=channel.id)).is_enabled
 
 

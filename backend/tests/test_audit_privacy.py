@@ -28,7 +28,7 @@ async def gateway():
     provider.send_request = AsyncMock(return_value={"id": "1", "object": "chat.completion", "model": "gpt-4o",
                                                     "choices": [], "usage": USAGE})
     provider.apply_model_mapping = lambda model: model
-    with patch("app.services.routing.resolve_with_fallbacks", return_value=[(channel, lambda _: provider)]):
+    with patch("app.services.routing.resolve_candidates", return_value=[(channel, lambda _: provider)]):
         yield tenant, key, tenant_headers
 
 
@@ -111,6 +111,12 @@ async def test_bill_has_written_and_pending_spend_for_the_tenants_own_keys(clien
     [row] = bill.json()["items"]
     assert (row["api_key_name"], row["request_count"]) == (key.name, 4)
     assert Decimal(str(row["written"])) == Decimal("0.02") and Decimal(str(row["pending"])) == Decimal("0.0055")
+    # The chart series cover only the requested range and carry no channel or upstream fields.
+    [day] = bill.json()["daily"]
+    assert (day["day"], day["request_count"]) == ("2026-11-02", 4) and Decimal(str(day["written"])) == Decimal("0.02")
+    [model] = bill.json()["models"]
+    assert (model["model"], model["request_count"]) == ("gpt-4o", 4)
+    assert not {"channel_id", "channel_name"} & (day.keys() | model.keys())
 
     exported = await client.get("/api/keys/bill.csv?start=2026-11-01&end=2026-11-30", headers=tenant_headers)
     assert exported.status_code == 200 and exported.headers["content-type"].startswith("text/csv")

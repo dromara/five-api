@@ -35,13 +35,13 @@ FastAPI、Tortoise ORM、MySQL 8、Redis 7；Vue 3、Element Plus。开发使用
 
 客户价按实际服务渠道计算：渠道 price_overrides 有该模型时用固定价，否则 ModelPrice（或参考目录）× 渠道 price_multiplier；ModelPrice 停用时即使有固定价也拒绝。Key channel_ids 非空时只在其中选路和故障切换，结果未知时按候选中最贵的报价占用。不记录上游成本。报价缺失不静默记 0，显式零价有效。缓存读、缓存写、输入、输出分别计量；Anthropic input_tokens 不含缓存，要先补齐为 OpenAI prompt_tokens 口径。
 
-流式仅首包前切换；清理须保留 anyio shield，正确处理取消。显式 0 用量与缺失用量分开记录，缺失字段估算并标明 usage_source。
+一个渠道可以同时带两个协议地址（`provider`/`base_url` 是它自己的协议，`other_base_url` 是同一个上游账号在另一种协议上的地址）：Key、模型、价格、优先级和健康共用，路由按请求的协议用对应的地址，仍是原生透传，不做协议互转。故障只在同一个模型的渠道之间切换，不换模型（已移除模型回退链：请求哪个模型就用哪个、按哪个计费）。流式仅首包前切换；清理须保留 anyio shield，正确处理取消。显式 0 用量与缺失用量分开记录，缺失字段估算并标明 usage_source。
 
 ## 模型巡检与界面
 
-model_checks 为合成检查，model_monitor 每个 worker 都运行定时循环、按周期用 Redis 认领执行，ModelProbe 持久化结果。默认健康 900 秒、GPT/Claude 降智参考 86400 秒，Redis 锁与全局两个并发租约避免重复。不能把模型自报名称或小题分数当成型号证明，也不因能力题失败自动停用渠道。
+model_checks 为合成检查，model_monitor 每个 worker 都运行定时循环、按周期用 Redis 认领执行，ModelProbe 持久化结果。默认健康 900 秒；降智检测分鹈鹕动图（kind=svg，pelican-v5）和题目测试（kind=capability，questions-v3），对所有文本模型生效，默认都关闭、各自设频率，新版确认标记 model_checks.degradation_v2 缺失时一律按关闭（旧版遗留的开启不能让升级后悄悄花钱）。Redis 锁与全局两个并发租约避免重复。鹈鹕对所有模型只发同一句话「请生成一个动画 SVG：一只鹈鹕正在骑自行车」、不给任何提示，评分只看画面是否合理（services/svg_check.py、svg_geometry.py，纯 Python 不渲染，部件靠形状位置找，逻辑错误给总分封顶，动画按浏览器真实位移算），题目只出中等及以上的题、参考 IFEval/BIG-Bench Hard/GSM-Symbolic/CRUXEval/ZebraLogic，由 services/question_check.py 随机生成并程序判分；每次检测记录用量与按售价估算的成本（不是上游成本，网关不记录上游成本价）。不能把模型自报名称、题目或动图得分当成型号证明，也不因这些检测失败自动停用渠道。
 
-菜单统一在 frontend/src/config/navigation.ts。账号管理包含租户账号、平台管理员。设置分配置、路由、告警、监控四组；结算仅在失败/未知异常时显示处理入口。CSV 账单对账已移除。
+菜单统一在 frontend/src/config/navigation.ts，按用途分组：概览（概览、成本洞察）；渠道与模型（渠道、模型广场、模型质量）；计价与分组（模型售价、模型分组，是客户价格和 Key 可用模型的配置，不是上游）；客户与接入（账号管理、接入指南、API Key，租户只看到 API Key，组名显示为「接入」）；日志与安全（请求日志、审计、安全）；系统（系统设置）。「账号管理」是一个菜单，租户账号和平台管理员是其中两个标签页（`/accounts?tab=tenants|admins`，旧的 `/tenants`、`/admins` 重定向过来）。「模型质量」放健康检测、鹈鹕动图、题目测试的状态、得分、成本和巡检设置，模型广场只看价格和渠道。设置分配置、路由、告警、监控四组；结算仅在失败/未知异常时显示处理入口。CSV 账单对账已移除。
 
 ## 变更约定
 

@@ -17,8 +17,36 @@
   --el-fill-color-light: #f5f6f7;
   --el-border-color: #e6e8ea;
   --el-border-color-light: #ededed;
-  color: #1c1f23;
-  background: #f5f6f7;
+  color: var(--fa-text);
+  background: var(--fa-page);
+  color-scheme: light;
+  --fa-text: #1c1f23;
+  --fa-text-2: #646a73;
+  --fa-text-3: #86909c;
+  --fa-bg: #fff;
+  --fa-page: #f5f6f7;
+  --fa-soft: #fafafa;
+  --fa-border: #e6e8ea;
+  --fa-primary-soft: #e8f3ff;
+}
+
+/* Element Plus supplies the dark component variables; these cover Five API's own surfaces. */
+html.dark {
+  color-scheme: dark;
+  --fa-text: #e5eaf3;
+  --fa-text-2: #a3a6ad;
+  --fa-text-3: #8d9095;
+  --fa-bg: #1d1e1f;
+  --fa-page: #141414;
+  --fa-soft: #262727;
+  --fa-border: #363637;
+  --fa-primary-soft: rgba(22, 119, 255, 0.2);
+  --el-fill-color-light: #262727;
+  --el-text-color-primary: #e5eaf3;
+  --el-text-color-regular: #e5eaf3;
+  --el-border-color: #363637;
+  --el-border-color-light: #363637;
+  --el-color-primary-light-9: rgba(22, 119, 255, 0.2);
 }
 
 * {
@@ -46,22 +74,22 @@ body {
 }
 
 .el-card {
-  border: 1px solid #e6e8ea !important;
-  background: #fff !important;
+  border: 1px solid var(--fa-border) !important;
+  background: var(--fa-bg) !important;
   box-shadow: none !important;
   border-radius: 6px !important;
 }
 
 .el-card:hover {
-  border-color: #e6e8ea !important;
+  border-color: var(--fa-border) !important;
   box-shadow: none !important;
 }
 
 .el-card__header {
   min-height: 40px;
   padding: 10px 16px !important;
-  border-bottom-color: #ededed !important;
-  color: #1c1f23;
+  border-bottom-color: var(--fa-border) !important;
+  color: var(--fa-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -83,25 +111,25 @@ body {
 }
 
 .el-table {
-  --el-table-border-color: #ededed;
-  --el-table-row-hover-bg-color: #f7f8fa;
-  --el-table-header-bg-color: #fafafa;
-  background: #fff !important;
+  --el-table-border-color: var(--fa-border);
+  --el-table-row-hover-bg-color: var(--fa-soft);
+  --el-table-header-bg-color: var(--fa-soft);
+  background: var(--fa-bg) !important;
 }
 
 .el-table th.el-table__cell {
-  background-color: #fafafa !important;
-  color: #1c1f23 !important;
+  background-color: var(--fa-soft) !important;
+  color: var(--fa-text) !important;
   font-weight: 600 !important;
   font-size: 13px !important;
   letter-spacing: 0 !important;
 }
 
 .el-table td.el-table__cell {
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 14px;
   padding: 8px 0;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .el-table .cell {
@@ -148,7 +176,7 @@ body {
 .el-select__wrapper,
 .el-textarea__inner,
 .el-input-number {
-  box-shadow: 0 0 0 1px #e6e8ea inset !important;
+  box-shadow: 0 0 0 1px var(--fa-border) inset !important;
 }
 
 .el-input__wrapper.is-focus,
@@ -159,7 +187,7 @@ body {
 
 .el-dialog {
   overflow: hidden;
-  border: 1px solid #e6e8ea;
+  border: 1px solid var(--fa-border);
   border-radius: 8px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
   max-width: calc(100vw - 32px);
@@ -167,18 +195,18 @@ body {
 
 .el-dialog__header {
   padding-bottom: 16px !important;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .el-dialog__footer {
   padding-top: 16px !important;
-  border-top: 1px solid #eef2f7;
+  border-top: 1px solid var(--fa-border);
 }
 
 .el-drawer__header {
   margin-bottom: 0 !important;
   padding: 20px 24px !important;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .el-overlay {
@@ -187,13 +215,13 @@ body {
 
 .el-dropdown__popper.el-popper,
 .el-select__popper.el-popper {
-  border: 1px solid #dce5ef !important;
+  border: 1px solid var(--fa-border) !important;
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12) !important;
 }
 
 .el-descriptions__label {
   font-weight: 600 !important;
-  color: #64748b !important;
+  color: var(--fa-text-2) !important;
 }
 
 .page-header {
@@ -209,14 +237,14 @@ body {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .page-header p {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.5;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 .page-header::before {
@@ -234,8 +262,8 @@ body {
 .detail-card,
 .token-card,
 .cost-bar-item {
-  border: 1px solid #ededed !important;
-  background: #fafafa !important;
+  border: 1px solid var(--fa-border) !important;
+  background: var(--fa-soft) !important;
   box-shadow: none;
 }
 

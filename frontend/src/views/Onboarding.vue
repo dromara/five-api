@@ -202,12 +202,12 @@ onMounted(async () => {
 .intro {
   margin: 0 0 12px;
   font-size: 13px;
-  color: #474d57;
+  color: var(--fa-text-2);
 }
 
 .snippet {
   margin-bottom: 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--fa-border);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -218,9 +218,9 @@ onMounted(async () => {
   justify-content: space-between;
   padding: 4px 8px 4px 12px;
   font-size: 12px;
-  color: #646a73;
-  background: #f7f8fa;
-  border-bottom: 1px solid #e5e7eb;
+  color: var(--fa-text-2);
+  background: var(--fa-soft);
+  border-bottom: 1px solid var(--fa-border);
 }
 
 pre {
@@ -229,12 +229,12 @@ pre {
   overflow-x: auto;
   font-size: 12.5px;
   line-height: 1.6;
-  background: #fbfbfc;
+  background: var(--fa-soft);
 }
 
 .hint {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #8f959e;
+  color: var(--fa-text-3);
 }
 </style>

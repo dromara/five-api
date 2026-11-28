@@ -177,7 +177,7 @@
             </div>
             <div class="token-card">
               <div class="token-card-label">{{ t('logs.totalTokens') }}</div>
-              <div class="token-card-value" style="color: #334155">{{ detail.total_tokens.toLocaleString() }}</div>
+              <div class="token-card-value" style="color: var(--fa-text)">{{ detail.total_tokens.toLocaleString() }}</div>
             </div>
           </div>
 
@@ -372,42 +372,42 @@ onMounted(load)
 </script>
 
 <style scoped>
-.muted { color: #86909c; }
+.muted { color: var(--fa-text-3); }
 
 .error-hint {
   margin: -4px 0 8px;
   font-size: 13px;
   line-height: 1.5;
-  color: #4e5969;
+  color: var(--fa-text-2);
 }
 
 .error-panel {
-  background: #fff;
+  background: var(--fa-bg);
   border: 1px solid #e5e6eb;
   border-radius: 8px;
   padding: 12px 14px;
   font-size: 14px;
   line-height: 1.6;
-  color: #1d2129;
+  color: var(--fa-text);
 }
 
 .error-key {
   display: inline-block;
   min-width: 64px;
   margin-right: 8px;
-  color: #4e5969;
+  color: var(--fa-text-2);
   font-weight: 600;
 }
 
 .token-input { color: #6366f1; font-variant-numeric: tabular-nums; }
 .token-output { color: #10b981; font-variant-numeric: tabular-nums; }
 .token-cache { color: #f59e0b; font-variant-numeric: tabular-nums; font-size: 13px; }
-.token-miss { color: #cbd5e1; }
+.token-miss { color: var(--fa-border); }
 
 .token-section-title {
   font-size: 15px;
   font-weight: 600;
-  color: #334155;
+  color: var(--fa-text);
   margin: 24px 0 12px;
 }
 
@@ -418,14 +418,14 @@ onMounted(load)
 }
 
 .token-card {
-  background: #f8fafc;
+  background: var(--fa-soft);
   border-radius: 10px;
   padding: 14px 16px;
 }
 
 .token-card-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--fa-text-2);
   margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -448,7 +448,7 @@ onMounted(load)
 
 .cost-bar-item {
   flex: 1;
-  background: #f8fafc;
+  background: var(--fa-soft);
   border-radius: 10px;
   padding: 14px 16px;
   display: flex;
@@ -458,14 +458,14 @@ onMounted(load)
 
 .cost-bar-label {
   font-size: 13px;
-  color: #64748b;
+  color: var(--fa-text-2);
   font-weight: 500;
 }
 
 .cost-bar-value {
   font-size: 16px;
   font-weight: 700;
-  color: #334155;
+  color: var(--fa-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -481,7 +481,7 @@ onMounted(load)
 
 .breakdown td {
   padding: 6px 4px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .breakdown .num {
@@ -496,13 +496,13 @@ onMounted(load)
 .audit-label {
   font-size: 14px;
   font-weight: 650;
-  color: #1d2129;
+  color: var(--fa-text);
   margin: 12px 0 6px;
 }
 
 .audit-block {
   margin: 0;
-  background: #f8fafc;
+  background: var(--fa-soft);
   border-radius: 10px;
   padding: 12px;
   font-size: 14px;
@@ -512,7 +512,7 @@ onMounted(load)
   max-height: 240px;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: #0f172a;
+  color: var(--fa-text);
 }
 
 .audit-dialog {

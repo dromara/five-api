@@ -66,12 +66,12 @@ async function copy(): Promise<void> {
   gap: 12px;
   align-items: baseline;
   margin: 0 0 8px;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
 }
 
 .account-line strong {
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 14px;
 }
 
@@ -83,7 +83,7 @@ async function copy(): Promise<void> {
 
 .hint {
   margin: 12px 0 0;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
   line-height: 1.6;
 }

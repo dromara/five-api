@@ -28,7 +28,10 @@
         </template>
       </el-table-column>
       <el-table-column :label="t('channels.checkItem')" min-width="145">
-        <template #default="{ row }">{{ t(kindLabels[row.kind as ChannelCheckKind]) }}</template>
+        <template #default="{ row }">
+          {{ t(kindLabels[row.kind as ChannelCheckKind]) }}
+          <el-tag v-if="twoProtocols && row.protocol" size="small" type="info" effect="plain" class="protocol-tag">{{ protocolName(row.protocol) }}</el-tag>
+        </template>
       </el-table-column>
       <el-table-column :label="t('common.status')" width="100">
         <template #default="{ row }">
@@ -52,9 +55,9 @@
       </el-table-column>
     </el-table>
     <div v-if="results.length" class="check-cards">
-      <article v-for="row in results" :key="`${row.model}:${row.kind}`" class="check-card">
+      <article v-for="row in results" :key="`${row.model}:${row.protocol}:${row.kind}`" class="check-card">
         <div class="check-card-head">
-          <strong>{{ row.model }} · {{ t(kindLabels[row.kind]) }}</strong>
+          <strong>{{ row.model }} · {{ t(kindLabels[row.kind]) }}<template v-if="twoProtocols && row.protocol"> · {{ protocolName(row.protocol) }}</template></strong>
           <el-tag :type="statusType(row.status)" size="small">{{ t(statusLabels[row.status]) }}</el-tag>
         </div>
         <div v-if="finished(row.status)" class="muted">
@@ -88,6 +91,7 @@ interface TestChannel {
   id: number
   name: string
   provider: string
+  protocols?: string[]
   models: string[]
   model_mapping: Record<string, string>
 }
@@ -112,6 +116,13 @@ const passedCount = computed(() => results.value.filter(row => row.status === 'p
 const checkedCount = computed(() => results.value.filter(row => finished(row.status) && row.status !== 'skipped').length)
 const skippedCount = computed(() => results.value.filter(row => row.status === 'skipped').length)
 
+const CHECKS: Record<string, ChannelCheckKind[]> = {
+  openai: ['models', 'chat', 'chat_stream', 'responses', 'responses_stream'],
+  anthropic: ['models', 'messages', 'messages_stream'],
+}
+const protocolsOf = (channel: TestChannel) => (channel.protocols?.length ? channel.protocols : [channel.provider])
+const twoProtocols = computed(() => (props.channel ? protocolsOf(props.channel).length > 1 : false))
+const protocolName = (protocol: string) => t(protocol === 'anthropic' ? 'channels.anthropic' : 'channels.openai')
 const kindLabels: Record<ChannelCheckKind, MessageKey> = {
   models: 'channels.checkModelsList', chat: 'channels.checkChat', chat_stream: 'channels.checkChatStream',
   responses: 'channels.checkResponses', responses_stream: 'channels.checkResponsesStream',
@@ -140,11 +151,10 @@ async function runChecks() {
   const channel = props.channel
   if (!channel || running.value || !selectedModels.value.length) return
   const models = [...selectedModels.value]
-  const kinds: ChannelCheckKind[] = channel.provider === 'anthropic'
-    ? ['models', 'messages', 'messages_stream']
-    : ['models', 'chat', 'chat_stream', 'responses', 'responses_stream']
-  results.value = models.flatMap(model => kinds.map(kind => ({
-    model, actualModel: channel.model_mapping?.[model] || model, kind, status: 'pending' as const,
+  // A channel with two protocol addresses is checked at both, so the plan is one set of checks per protocol.
+  const plan = protocolsOf(channel).flatMap(protocol => CHECKS[protocol].map(kind => ({ protocol: protocol as 'openai' | 'anthropic', kind })))
+  results.value = models.flatMap(model => plan.map(({ protocol, kind }) => ({
+    model, actualModel: channel.model_mapping?.[model] || model, kind, protocol, status: 'pending' as const,
     status_code: null, latency_ms: 0, first_text_ms: null, error: '',
   })))
   running.value = true
@@ -159,7 +169,7 @@ async function runChecks() {
       try {
         const response = await channelsApi.test(channel.id, model)
         const offset = results.value.findIndex(row => row.model === model)
-        results.value.splice(offset, kinds.length, ...response.checks.map(check => ({
+        results.value.splice(offset, plan.length, ...response.checks.map(check => ({
           ...check, model, actualModel: response.actual_model,
         })))
       } catch (error: any) {
@@ -183,7 +193,8 @@ async function runChecks() {
 .check-hint { color: #606266; line-height: 1.6; margin: 0 0 18px; }
 .check-error { color: #c45656; overflow-wrap: anywhere; white-space: pre-wrap; }
 .check-skipped { color: #8a6500; }
-.muted { color: #86909c; }
+.muted { color: var(--fa-text-3); }
+.protocol-tag { margin-left: 6px; }
 .check-cards { display: none; }
 @media (max-width: 600px) {
   .check-table { display: none; }

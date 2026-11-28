@@ -2,7 +2,7 @@
 
 # Five API
 
-**A self-hosted AI gateway for handing out AI budgets to others and accounting for every charge**
+**A lightweight, pass-through multi-tenant AI gateway: hand out budgets, rate limits and audit to others, and account for every charge**
 
 <a href="README.md">简体中文</a> | <strong>English</strong>
 
@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/github/license/timmy1688/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/timmy1688/five-api/pkgs/container/five-api)
 
-[Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
+[User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
 
 </div>
 
@@ -28,7 +28,37 @@ Five API connects OpenAI, Claude, Gemini, DeepSeek, Qwen and other upstreams. Th
 
 It is not a public relay: there is no self sign-up or online top-up, and accounts are opened by the platform. Nor does it aim to support the most providers; getting the money right comes first.
 
+## Core features
+
+| | Feature | What it means |
+| --- | --- | --- |
+| 🪶 | **Lightweight** | One image plus MySQL and Redis, up with a single `./service.sh deploy`. The console is built in, no Kubernetes or Helm needed, and there are only two fixed roles, platform administrator and tenant |
+| 🔀 | **Native pass-through** | OpenAI and Anthropic requests are forwarded as they are, with no protocol translation, so `tool_use`, thinking, streaming and cache usage match the upstream. Claude Code and Codex connect by changing one URL |
+| ⚡ | **Fast** | 47,000–53,000 requests per minute on one host, and only 6–19 ms slower than a direct call to first token on a real channel. Charges go to a Redis queue and are written in batches, with no lock on the request path |
+| 💰 | **Budgets and rate limits** | Tenant and key budgets, RPM, TPM and concurrency limits, rolling 5-hour, 1-day and 7-day limits. A used-up budget refuses requests instead of switching to a cheaper model |
+| 🛡️ | **Security and audit** | Request content saved per key and scanned for secrets, which are masked before storage; an AI review produces a report. Only platform administrators can read content and every read is recorded. IP allowlists, encrypted upstream keys, and management credentials kept apart from inference keys |
+| 🏢 | **Multi-tenant** | The platform opens accounts and assigns budgets; tenants manage their own keys and usage. Every query is scoped on the server. Keys can be bound to chosen channels, the same model can have a different price per channel, and billing follows the channel that actually served the request |
+
+And the floor under all of it: **every charge adds up**. Charges and logs commit in one transaction and are deduplicated by request ID; 320 streamed requests through a real DeepSeek channel were recomputed one by one with **0 mismatches**.
+
 ![Dashboard](docs/images/dashboard.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/tenants.png" alt="Accounts"><br><sub><b>Multi-tenant</b>: accounts, budgets, shared limits</sub></td>
+    <td width="50%"><img src="docs/images/keys.png" alt="Tenant usage"><br><sub><b>Tenant self-service</b>: own keys, usage and bill</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/audit.png" alt="Audit"><br><sub><b>Audit</b>: secret scan, masked fingerprints, AI review report</sub></td>
+    <td><img src="docs/images/insights.png" alt="Cost insights"><br><sub><b>Cost insights</b>: cache hits and savings</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/channels.png" alt="Channels"><br><sub><b>Channel routing</b>: multiple channels, health, per-channel pricing</sub></td>
+    <td><img src="docs/images/dark.png" alt="Dark theme"><br><sub><b>Dark theme</b>: one click at the top right</sub></td>
+  </tr>
+</table>
+
+The console has a light and a dark theme and Chinese and English; switch both at the top right.
 
 ## Why the money does not leak
 
@@ -74,7 +104,7 @@ The benchmarks recompute every charge from the logged tokens and the price and r
 | Same-host throughput (defaults, [measured](docs/BENCHMARK.md)) | 47,000–53,000 requests per minute | 43,000–45,000 | 28,000 |
 | Request audit | Saved per key, secret scanning, AI review report | Request content not stored; viewing prompts is [not planned](https://github.com/QuantumNous/new-api/issues/7609) | Prompt logging optional; secret detection is [enterprise](https://docs.litellm.ai/docs/enterprise) |
 | Tenant-managed keys, IP allowlists | Included under MIT | Supported | Team admins and IP allowlists are enterprise |
-| Model quality checks | Health checks plus degradation reference checks | Connectivity and latency | Connectivity |
+| Model quality checks | Health checks, a pelican drawing and a question test (degradation checks, off by default) | Connectivity and latency | Connectivity |
 
 Based on public documentation and issues as of October 2026. For new-api's reservation see `trust_quota_usd`; for LiteLLM budgets see the [docs](https://docs.litellm.ai/docs/proxy/users) and zero-cost billing of unpriced models in [cost tracking](https://docs.litellm.ai/docs/proxy/cost_tracking).
 
@@ -86,10 +116,10 @@ Based on public documentation and issues as of October 2026. For new-api's reser
 | --- | --- |
 | Billing | Input, cache read, cache write and output priced separately; images, audio and video per call. Each channel can price the same model differently (selling price × channel multiplier, or a fixed price), billed at the channel that served the request |
 | Tenants | Two fixed roles, platform administrator and tenant. Tenants manage their own keys, IP allowlists, RPM/TPM/concurrency and budgets; every query is scoped on the server |
-| Routing | Priority tiers, then weight, least in-flight or lowest latency; multi-key pools, sticky sessions, model fallback chains; keys can be bound to chosen channels |
+| Routing | Priority tiers, then weight, least in-flight or lowest latency; multi-key pools, sticky sessions. Failover moves between channels of the same model and never swaps in a different model; keys can be bound to chosen channels |
 | Failover | 5xx, timeouts, 429 and revoked upstream keys switch channels; streams switch only before the first byte; circuit breaker; non-idempotent requests such as images and videos are never resubmitted |
 | Audit | Request excerpts saved per key and scanned for private keys and AWS, GitHub and Slack tokens, which are masked before storage; a cheap model can review a key's requests and produce a downloadable report |
-| Model quality | Periodic health checks, plus a daily synthetic suite for GPT/Claude channels covering instruction following, reasoning and tool use |
+| Model quality | Availability checks (on by default), plus two degradation checks that are **off by default** because each run spends real upstream tokens: a pelican-on-a-bicycle animated SVG (every model gets the same one plain sentence, no hints) scored on whether the picture makes sense, where a logic failure such as a missing wheel, a bird not on the bike or parts that fly off while it animates caps the score,  and an 18-question test with no easy questions, modelled on IFEval, BIG-Bench Hard, GSM-Symbolic, CRUXEval and ZebraLogic, graded by code. Each has its own switch and schedule, every run records its token usage and an estimated cost, and all of it is a regression signal that never disables a channel |
 | Cost | Daily cache hit and savings insights; automatic Anthropic cache markers; a used-up budget refuses requests instead of switching to a cheaper model |
 | Security | Upstream keys encrypted at rest with an optional master key kept apart from the JWT key and outside the database; API keys shown once |
 | Console | Vue 3, Chinese and English |
@@ -116,6 +146,8 @@ Requests pass through natively without protocol translation, so usage matches th
 | ![Channels](docs/images/channels.png) | ![Tenants](docs/images/tenants.png) |
 | **Request logs** | **Audit report** |
 | ![Request logs](docs/images/logs.png) | ![Audit](docs/images/audit.png) |
+| **Model quality** | **Dark mode** |
+| ![Model quality](docs/images/quality.png) | ![Dark mode](docs/images/dark.png) |
 
 ## Quick start
 
@@ -240,7 +272,7 @@ See the [contribution guide](CONTRIBUTING.md) for test setup, dependencies and m
 
 | Resource | Link |
 | --- | --- |
-| Docs (Chinese) | [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Design](docs/DESIGN.md) · [Benchmarks](docs/BENCHMARK.md) |
+| Docs (Chinese) | [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Design](docs/DESIGN.md) · [Benchmarks](docs/BENCHMARK.md) |
 | Plans | [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
 | Questions and ideas | [Discussions](https://github.com/timmy1688/five-api/discussions) |
 | Bugs and feature requests | [GitHub Issues](https://github.com/timmy1688/five-api/issues); newcomers can start with [good first issue](https://github.com/timmy1688/five-api/labels/good%20first%20issue) |

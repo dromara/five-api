@@ -666,7 +666,7 @@ onMounted(async () => {
 
 .case-count {
   margin: 0;
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -694,8 +694,8 @@ onMounted(async () => {
   min-width: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #f5f6f7;
-  color: #8a9099;
+  background: var(--fa-page);
+  color: var(--fa-text-3);
   font-size: 13px;
   font-weight: 650;
 }
@@ -707,12 +707,12 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #e6e8ea;
+  background: var(--fa-border);
   font-size: 12px;
 }
 
 .steps li.current {
-  background: #e8f3ff;
+  background: var(--fa-primary-soft);
   color: #0958d9;
 }
 
@@ -723,7 +723,7 @@ onMounted(async () => {
 }
 
 .steps li.done {
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .review-progress {
@@ -731,7 +731,7 @@ onMounted(async () => {
   padding: 12px 14px;
   border: 1px solid #d6e4ff;
   border-radius: 8px;
-  background: #f4f7ff;
+  background: var(--fa-soft);
 }
 
 .review-progress.active {
@@ -764,7 +764,7 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 8px 14px;
   margin-top: 8px;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -776,14 +776,14 @@ onMounted(async () => {
 
 .progress-current {
   margin: 8px 0 0;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   line-height: 1.5;
 }
 
 .request-list-box {
   margin-top: 16px;
-  border: 1px solid #ededed;
+  border: 1px solid var(--fa-border);
   border-radius: 8px;
 }
 
@@ -796,14 +796,14 @@ onMounted(async () => {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
 
 .list-toggle:hover {
-  background: #f7f8fa;
+  background: var(--fa-soft);
 }
 
 .list-toggle:focus-visible {
@@ -817,7 +817,7 @@ onMounted(async () => {
 
 .list-count {
   flex: 1;
-  color: #86909c;
+  color: var(--fa-text-3);
   font-size: 13px;
 }
 
@@ -827,7 +827,7 @@ onMounted(async () => {
 }
 
 .list-chevron {
-  color: #86909c;
+  color: var(--fa-text-3);
   transition: transform 0.15s;
 }
 
@@ -839,7 +839,7 @@ onMounted(async () => {
   max-height: 440px;
   padding: 0 14px 8px;
   overflow: auto;
-  border-top: 1px solid #ededed;
+  border-top: 1px solid var(--fa-border);
 }
 
 .request-list .case-count {
@@ -851,17 +851,17 @@ onMounted(async () => {
   padding: 20px 22px 8px;
   border: 1px solid #d9dce3;
   border-radius: 10px;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .report-paper.preview {
   border-style: dashed;
-  background: #fafafa;
+  background: var(--fa-soft);
 }
 
 .report-paper.ready {
   border-style: solid;
-  background: #fff;
+  background: var(--fa-bg);
   box-shadow: 0 0 0 3px #e8f3ff;
 }
 
@@ -875,8 +875,8 @@ onMounted(async () => {
 .stat-row div {
   padding: 8px 10px;
   border-radius: 8px;
-  background: #fff;
-  border: 1px solid #ededed;
+  background: var(--fa-bg);
+  border: 1px solid var(--fa-border);
 }
 
 .stat-row strong {
@@ -886,7 +886,7 @@ onMounted(async () => {
 }
 
 .stat-row span {
-  color: #646a73;
+  color: var(--fa-text-2);
   font-size: 12px;
 }
 
@@ -926,7 +926,7 @@ onMounted(async () => {
 
 .report p {
   margin: 0 0 6px;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -934,7 +934,7 @@ onMounted(async () => {
 .report p span {
   display: inline-block;
   min-width: 72px;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 .audit-layout {
@@ -957,7 +957,7 @@ onMounted(async () => {
   gap: 10px;
   align-items: flex-start;
   padding: 12px 0;
-  border-bottom: 1px solid #ededed;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .request-row:last-child {
@@ -1005,14 +1005,14 @@ onMounted(async () => {
 }
 
 .person-count {
-  color: #646a73;
+  color: var(--fa-text-2);
   font-variant-numeric: tabular-nums;
 }
 
 .review-result {
   margin-bottom: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #ededed;
+  border-bottom: 1px solid var(--fa-border);
 }
 
 .review-counts {
@@ -1029,11 +1029,11 @@ onMounted(async () => {
   margin: 6px 0;
   font-size: 13px;
   line-height: 1.5;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .review-time {
-  color: #646a73;
+  color: var(--fa-text-2);
   font-variant-numeric: tabular-nums;
 }
 

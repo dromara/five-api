@@ -1,5 +1,5 @@
 <template>
-  <el-card v-loading="loading" shadow="never" class="alerts-card">
+  <el-card v-loading="showMask" shadow="never" class="alerts-card">
     <div class="card-head">
       <div>
         <h4>{{ t('alerts.title') }}</h4>
@@ -65,12 +65,14 @@ import { ElMessage } from 'element-plus'
 import { alertsApi, type AlertSettings, type WebhookType } from '@/api/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
+import { useDelayedFlag } from '@/utils/delayedFlag'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.isPlatformAdmin)
 const types: WebhookType[] = ['feishu', 'dingtalk', 'wecom', 'generic']
 const loading = ref(false)
+const showMask = useDelayedFlag(loading)
 const saving = ref(false)
 const testing = ref('')
 const form = reactive<AlertSettings>({
@@ -152,7 +154,7 @@ h4 {
   margin: 0;
   font-size: 14px;
   font-weight: 650;
-  color: #1c1f23;
+  color: var(--fa-text);
 }
 
 .hint {
@@ -160,7 +162,7 @@ h4 {
   width: 100%;
   font-size: 13px;
   line-height: 1.5;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 .hook-list,
@@ -185,7 +187,7 @@ h4 {
   width: 110px;
 }
 
-.hook-row { padding: 14px; border: 1px solid #e5e9ef; border-radius: 8px; background: #fafbfc; box-sizing: border-box; }
+.hook-row { padding: 14px; border: 1px solid var(--fa-border); border-radius: 8px; background: var(--fa-soft); box-sizing: border-box; }
 .event-row { padding: 4px 0; }
 @media (max-width: 720px) {
   .hook-name, .hook-url, .hook-secret { width: 100% !important; min-width: 0 !important; flex-basis: 100%; }
@@ -211,6 +213,6 @@ h4 {
 
 .muted {
   font-size: 13px;
-  color: #8f959e;
+  color: var(--fa-text-3);
 }
 </style>

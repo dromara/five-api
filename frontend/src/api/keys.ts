@@ -34,12 +34,28 @@ export interface KeyBillRow {
   pending: number
 }
 
+export interface UsageDay {
+  day: string
+  request_count: number
+  written: number
+  total_tokens: number
+}
+
+export interface UsageModel {
+  model: string
+  request_count: number
+  written: number
+  total_tokens: number
+}
+
 export interface KeyBill {
   tenant: string
   start: string
   end: string
   generated_at: string
   items: KeyBillRow[]
+  daily: UsageDay[]
+  models: UsageModel[]
   total: { request_count: number, written: number, pending: number }
 }
 

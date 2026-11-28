@@ -27,7 +27,7 @@
       <el-col :xs="24" :lg="14">
         <el-card shadow="never" class="block">
           <template #header><span class="card-title">{{ t('insights.trend') }}</span></template>
-          <v-chart v-if="cache?.trend.length" :option="trendOption" autoresize style="height: 260px" />
+          <v-chart v-if="cache?.trend.length" :option="themed(trendOption)" autoresize style="height: 260px" />
           <el-empty v-else :description="t('insights.noData')" :image-size="60" />
         </el-card>
       </el-col>
@@ -142,10 +142,12 @@ import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
 import { insightsApi, type CacheStats, type SessionRow } from '@/api/insights'
 import { useI18n } from '@/i18n'
+import { useChartTheme } from '@/utils/chartTheme'
 
 use([CanvasRenderer, BarChart, LineChart, GridComponent, LegendComponent, TooltipComponent])
 
 const { t } = useI18n()
+const { themed } = useChartTheme()
 const days = ref(7)
 const sort = ref('cost')
 const loading = ref(false)
@@ -240,14 +242,14 @@ onMounted(load)
 
 .stat-label {
   font-size: 13px;
-  color: #646a73;
+  color: var(--fa-text-2);
 }
 
 .stat-value {
   margin-top: 4px;
   font-size: 22px;
   font-weight: 650;
-  color: #1c1f23;
+  color: var(--fa-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -262,7 +264,7 @@ onMounted(load)
 .stat-hint {
   margin-top: 2px;
   font-size: 12px;
-  color: #8f959e;
+  color: var(--fa-text-3);
 }
 
 .card-head {
@@ -279,7 +281,7 @@ onMounted(load)
 .card-sub {
   margin-left: 8px;
   font-size: 12px;
-  color: #8f959e;
+  color: var(--fa-text-3);
 }
 
 .drawer-summary {
@@ -288,7 +290,7 @@ onMounted(load)
   gap: 16px;
   margin-bottom: 12px;
   font-size: 13px;
-  color: #474d57;
+  color: var(--fa-text-2);
 }
 
 .muted {

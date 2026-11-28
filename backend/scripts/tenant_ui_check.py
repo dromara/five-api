@@ -32,7 +32,7 @@ async def verify_ui(username: str, password: str, tenant_token: str, tenant_ids:
             await page.locator("button[type=submit]").click()
             await expect(page.locator(".sidebar")).to_be_visible()
             assert not await page.get_by_role("menuitem", name="Roles", exact=True).count()
-            await page.get_by_role("menuitem", name="Tenant accounts", exact=True).click()
+            await page.get_by_role("menuitem", name="Accounts", exact=True).click()
             await page.get_by_role("button", name="Create tenant", exact=True).click()
             dialog = page.get_by_role("dialog", name="Create tenant", exact=True)
             fields = dialog.locator(".el-form-item")

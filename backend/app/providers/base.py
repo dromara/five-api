@@ -111,8 +111,6 @@ async def close_http_clients() -> None:
 class BaseProvider:
     def __init__(self, channel: Channel):
         self.channel = channel
-        # Set when this channel serves a fallback model instead of the requested one.
-        self.model_override: str | None = None
         self.keys = channel_keys(channel.api_key)
         from app.services.request_context import remember_credential
         for key in self.keys:
@@ -140,7 +138,6 @@ class BaseProvider:
         return True
 
     def apply_model_mapping(self, model: str) -> str:
-        model = self.model_override or model
         return self.channel.model_mapping.get(model, model)
 
     async def close(self):

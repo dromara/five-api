@@ -23,12 +23,13 @@
             <div class="channel-name">
               <strong>{{ row.name }}</strong>
               <span>{{ compactUrl(row.base_url) }}</span>
+              <span v-if="row.other_base_url">+ {{ compactUrl(row.other_base_url) }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="provider" :label="t('channels.protocol')" width="155">
+        <el-table-column :label="t('channels.protocol')" width="170">
           <template #default="{ row }">
-            <el-tag size="small" round>{{ providerLabel(row.provider) }}</el-tag>
+            <el-tag v-for="protocol in row.protocols || [row.provider]" :key="protocol" size="small" round class="protocol-tag">{{ providerLabel(protocol) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="t('channels.health')" width="110">
@@ -119,6 +120,10 @@
             <el-form-item :label="t('channels.baseUrl')" prop="base_url" class="span-2">
               <el-input v-model="form.base_url" :placeholder="baseUrlPlaceholder" />
               <div class="form-hint">{{ t('channels.baseUrlHint') }}</div>
+            </el-form-item>
+            <el-form-item :label="otherUrlLabel" prop="other_base_url" class="span-2">
+              <el-input v-model="form.other_base_url" :placeholder="otherUrlPlaceholder" clearable />
+              <div class="form-hint">{{ t('channels.otherUrlHint') }}</div>
             </el-form-item>
             <el-form-item :label="t('channels.apiKey')" class="span-2">
               <el-input
@@ -284,9 +289,12 @@ const providerUrlExamples: Record<string, string> = {
 }
 
 const baseUrlPlaceholder = computed(() => providerUrlExamples[form.value.provider] || 'https://api.example.com')
+// The second address is the same account on the other wire protocol, so what it is called depends on the first.
+const otherUrlLabel = computed(() => t(form.value.provider === 'openai' ? 'channels.otherUrlAnthropic' : 'channels.otherUrlOpenai'))
+const otherUrlPlaceholder = computed(() => form.value.provider === 'openai' ? 'https://api.deepseek.com/anthropic' : 'https://api.deepseek.com')
 
 const emptyForm = () => ({
-  name: '', provider: 'openai', base_url: '', api_key: '',
+  name: '', provider: 'openai', base_url: '', other_base_url: '', api_key: '',
   models: [] as string[], model_mapping: {} as Record<string, string>,
   price_overrides: {} as Record<string, ChannelPrice>,
   priority: 0, weight: 1, timeout: 120, max_retries: 1, price_multiplier: 1,
@@ -304,6 +312,8 @@ const rules = computed(() => ({
     { required: true, message: t('channels.urlRequired'), trigger: 'blur' },
     { pattern: /^https?:\/\/.+/i, message: t('channels.urlInvalid'), trigger: 'blur' },
   ],
+  // Optional: only checked when something is typed.
+  other_base_url: [{ pattern: /^$|^https?:\/\/.+/i, message: t('channels.urlInvalid'), trigger: 'blur' }],
 }))
 
 function providerLabel(provider: string) {
@@ -436,6 +446,7 @@ function openEdit(row: any) {
   editingId.value = row.id
   form.value = {
     ...row,
+    other_base_url: row.other_base_url || '',
     api_key: '',
     models: [...row.models],
     model_mapping: { ...row.model_mapping },
@@ -457,9 +468,9 @@ async function handleSave() {
   saving.value = true
   try {
     if (editingId.value) {
-      await channelsApi.update(editingId.value, form.value)
+      await channelsApi.update(editingId.value, { ...form.value, other_base_url: form.value.other_base_url.trim() })
     } else {
-      await channelsApi.create(form.value)
+      await channelsApi.create({ ...form.value, other_base_url: form.value.other_base_url.trim() })
     }
     dialogVisible.value = false
     ElMessage.success(t('common.saved'))
@@ -512,18 +523,18 @@ onMounted(load)
   justify-content: space-between;
   min-height: 70px;
   padding: 16px 18px;
-  border: 1px solid #e8edf5;
+  border: 1px solid var(--fa-border);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.82);
 }
 
 .summary-item span {
-  color: #64748b;
+  color: var(--fa-text-2);
   font-size: 13px;
 }
 
 .summary-item strong {
-  color: #0f172a;
+  color: var(--fa-text);
   font-size: 24px;
   font-variant-numeric: tabular-nums;
 }
@@ -541,13 +552,13 @@ onMounted(load)
 
 .channel-name strong {
   overflow: hidden;
-  color: #1e293b;
+  color: var(--fa-text);
   text-overflow: ellipsis;
 }
 
 .channel-name span {
   overflow: hidden;
-  color: #94a3b8;
+  color: var(--fa-text-3);
   font-size: 12px;
   text-overflow: ellipsis;
 }
@@ -577,7 +588,7 @@ onMounted(load)
 }
 
 .health-cell.unknown {
-  color: #94a3b8;
+  color: var(--fa-text-3);
 }
 
 .health-cell.unhealthy {
@@ -600,7 +611,7 @@ onMounted(load)
 }
 
 .muted-text {
-  color: #94a3b8;
+  color: var(--fa-text-3);
   font-size: 12px;
 }
 
@@ -614,9 +625,9 @@ onMounted(load)
 .form-section {
   padding: 16px 18px 2px;
   margin-bottom: 14px;
-  border: 1px solid #e8edf5;
+  border: 1px solid var(--fa-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--fa-bg);
 }
 
 .form-section:last-child {
@@ -633,7 +644,7 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #1e293b;
+  color: var(--fa-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -641,7 +652,7 @@ onMounted(load)
 .section-head p {
   margin: 4px 0 0;
   padding-right: 28px;
-  color: #94a3b8;
+  color: var(--fa-text-3);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -698,7 +709,7 @@ onMounted(load)
 }
 
 .row-table-head {
-  color: #94a3b8;
+  color: var(--fa-text-3);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -723,7 +734,7 @@ onMounted(load)
 }
 
 .row-arrow {
-  color: #94a3b8;
+  color: var(--fa-text-3);
 }
 
 .row-add {
@@ -734,13 +745,13 @@ onMounted(load)
 .form-hint {
   width: 100%;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--fa-text-3);
   line-height: 1.5;
   margin-top: 4px;
 }
 
 .form-hint code {
-  background: #f1f5f9;
+  background: var(--fa-soft);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 12px;
@@ -750,7 +761,7 @@ onMounted(load)
 .option-hint {
   float: right;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--fa-text-3);
 }
 
 @media (max-width: 720px) {
@@ -780,4 +791,5 @@ onMounted(load)
     padding: 12px 14px;
   }
 }
+.protocol-tag { margin: 0 4px 2px 0; }
 </style>
