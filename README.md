@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
 
-[快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
+[文档站](https://dromara.github.io/five-api/) · [快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
 
 ![Five API 控制台](docs/images/dashboard.png)
 
@@ -323,7 +323,7 @@ cd backend && ../.venv/bin/pytest -q
 
 | 资源 | 入口 |
 | --- | --- |
-| 文档 | [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
+| 文档 | [文档站](https://dromara.github.io/five-api/) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
 | 使用问题与想法 | [Issues](https://github.com/dromara/five-api/issues) |
 | 缺陷与功能建议 | [GitHub Issues](https://github.com/dromara/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
 | 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；先开一个不含敏感信息的 Issue 申请私下沟通 |

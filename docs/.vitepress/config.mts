@@ -34,7 +34,6 @@ const zhNav = [
   { text: 'API', link: '/DESIGN#管理-api' },
   { text: '架构', items: [
     { text: '设计文档', link: '/DESIGN' },
-    { text: '计费为什么不漏账', link: '/articles/why-billing-does-not-leak' },
   ] },
   { text: '贡献', items: [
     { text: '路线图', link: '/ROADMAP' },
@@ -54,7 +53,6 @@ const zhSidebar = [
   ] },
   { text: '架构', items: [
     { text: '设计文档', link: '/DESIGN' },
-    { text: '计费为什么不漏账', link: '/articles/why-billing-does-not-leak' },
   ] },
   { text: '项目', items: [
     { text: '路线图', link: '/ROADMAP' },
@@ -68,7 +66,7 @@ export default defineConfig({
   lastUpdated: true,
   cleanUrls: true,
   // Internal tooling for maintainers stays on GitHub; benchmark data is not a page.
-  srcExclude: ['maintainers/**', 'benchmarks/**', 'README.md', 'node_modules/**'],
+  srcExclude: ['maintainers/**', 'benchmarks/**', 'articles/**', 'README.md', 'node_modules/**'],
   markdown: { config: repoLinks },
   themeConfig: {
     search: { provider: 'local' },
