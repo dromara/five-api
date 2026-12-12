@@ -8,10 +8,10 @@
 
 <strong>简体中文</strong> | <a href="README.en.md">English</a>
 
-[![CI](https://github.com/timmy1688/five-api/actions/workflows/ci.yml/badge.svg)](https://github.com/timmy1688/five-api/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/timmy1688/five-api?color=brightgreen)](https://github.com/timmy1688/five-api/releases/latest)
-[![License](https://img.shields.io/github/license/timmy1688/five-api?color=brightgreen)](LICENSE)
-[![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/timmy1688/five-api/pkgs/container/five-api)
+[![CI](https://github.com/dromara/five-api/actions/workflows/ci.yml/badge.svg)](https://github.com/dromara/five-api/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
+[![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
+[![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
 
 [快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
 
@@ -67,7 +67,7 @@ Five API 是一个多租户 AI 网关。你接入 OpenAI、Claude、Gemini、Dee
 ## 快速开始
 
 ```bash
-git clone https://github.com/timmy1688/five-api.git && cd five-api
+git clone https://github.com/dromara/five-api.git && cd five-api
 ./service.sh deploy   # 拉取 ghcr.io/timmy1688/five-api，启动网关、MySQL、Redis
 ```
 
@@ -317,15 +317,15 @@ cd backend && ../.venv/bin/pytest -q
 | `backend/tests/` | 快测与连真实 MySQL、Redis 的集成测试 |
 | `frontend/src/` | 管理控制台 |
 
-新贡献者可以从 [good first issue](https://github.com/timmy1688/five-api/labels/good%20first%20issue) 或 [路线图](docs/ROADMAP.md) 里的任务开始，测试环境与约定见 [贡献指南](CONTRIBUTING.md)。
+新贡献者可以从 [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) 或 [路线图](docs/ROADMAP.md) 里的任务开始，测试环境与约定见 [贡献指南](CONTRIBUTING.md)。
 
 ## 社区与支持
 
 | 资源 | 入口 |
 | --- | --- |
 | 文档 | [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
-| 使用问题与想法 | [Discussions](https://github.com/timmy1688/five-api/discussions) |
-| 缺陷与功能建议 | [GitHub Issues](https://github.com/timmy1688/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
+| 使用问题与想法 | [Issues](https://github.com/dromara/five-api/issues) |
+| 缺陷与功能建议 | [GitHub Issues](https://github.com/dromara/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
 | 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；先开一个不含敏感信息的 Issue 申请私下沟通 |
 
 ## 一起共同开发

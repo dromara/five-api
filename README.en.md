@@ -6,10 +6,10 @@
 
 <a href="README.md">简体中文</a> | <strong>English</strong>
 
-[![CI](https://github.com/timmy1688/five-api/actions/workflows/ci.yml/badge.svg)](https://github.com/timmy1688/five-api/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/timmy1688/five-api?color=brightgreen)](https://github.com/timmy1688/five-api/releases/latest)
-[![License](https://img.shields.io/github/license/timmy1688/five-api?color=brightgreen)](LICENSE)
-[![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/timmy1688/five-api/pkgs/container/five-api)
+[![CI](https://github.com/dromara/five-api/actions/workflows/ci.yml/badge.svg)](https://github.com/dromara/five-api/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
+[![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
+[![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
 
 [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
 
@@ -156,7 +156,7 @@ Requests pass through natively without protocol translation, so usage matches th
 Requires Docker and Docker Compose; the image supports amd64 and arm64:
 
 ```bash
-git clone https://github.com/timmy1688/five-api.git && cd five-api
+git clone https://github.com/dromara/five-api.git && cd five-api
 ./service.sh deploy   # pulls ghcr.io/timmy1688/five-api and starts the gateway, MySQL and Redis
 ```
 
@@ -274,8 +274,8 @@ See the [contribution guide](CONTRIBUTING.md) for test setup, dependencies and m
 | --- | --- |
 | Docs (Chinese) | [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Design](docs/DESIGN.md) · [Benchmarks](docs/BENCHMARK.md) |
 | Plans | [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
-| Questions and ideas | [Discussions](https://github.com/timmy1688/five-api/discussions) |
-| Bugs and feature requests | [GitHub Issues](https://github.com/timmy1688/five-api/issues); newcomers can start with [good first issue](https://github.com/timmy1688/five-api/labels/good%20first%20issue) |
+| Questions and ideas | [Issues](https://github.com/dromara/five-api/issues) |
+| Bugs and feature requests | [GitHub Issues](https://github.com/dromara/five-api/issues); newcomers can start with [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) |
 | Security | Do not open public issues or attach keys, prompts or database contents; open a non-sensitive issue to request a private channel |
 
 Include the version, deployment method, reproduction steps and redacted logs when reporting problems.

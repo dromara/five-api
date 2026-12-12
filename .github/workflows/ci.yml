@@ -102,6 +102,7 @@ jobs:
         with:
           args: >-
             --no-progress --max-retries 2 --timeout 20 --accept 200,201,204,301,302,403,429
+            --exclude-path docs/node_modules
             --exclude '^https?://(localhost|127\.0\.0\.1|example\.com|gateway\.example\.com)'
             --exclude 'github.com/dromara/five-api/(blob|edit|tree)/'
             'docs/**/*.md' 'README.md' 'README.en.md'

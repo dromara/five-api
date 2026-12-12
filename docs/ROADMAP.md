@@ -2,7 +2,7 @@
 
 Five API 的方向是：**给别人分 AI 额度、每一笔都要算清楚的自托管网关**，租户可以是对外转售的客户，也可以是企业内部的部门。计费正确优先于功能数量，任何新功能都不能削弱「扣费和日志同事务提交、只扣一次」和「记账不可用就拒绝、不先放行后补账」这两条底线。
 
-想法和问题欢迎到 [Discussions](https://github.com/timmy1688/five-api/discussions) 讨论，确定要做的会转成 Issue。
+想法和问题欢迎到 [Issues](https://github.com/dromara/five-api/issues) 讨论，确定要做的会转成 Issue。
 
 ## 发版节奏
 
@@ -30,7 +30,7 @@ Five API 的方向是：**给别人分 AI 额度、每一笔都要算清楚的�
 
 ## 适合新贡献者的任务
 
-带 [good first issue](https://github.com/timmy1688/five-api/labels/good%20first%20issue) 标签的 Issue 是改动小、边界清楚的任务。目前适合认领的方向：
+带 [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) 标签的 Issue 是改动小、边界清楚的任务。目前适合认领的方向：
 
 - 实测一个新客户端（Cline、Continue、Cherry Studio 等），按 [接入教程](CLIENTS.md) 的格式补充配置和实测版本。
 - 把 [运维文档](OPERATIONS.md) 或 [设计文档](DESIGN.md) 翻译成英文。
