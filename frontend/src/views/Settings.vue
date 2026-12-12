@@ -62,6 +62,7 @@
       </el-tab-pane>
       <el-tab-pane :label="t('settings.tabAlerts')" name="alerts" lazy><AlertSettings /></el-tab-pane>
       <el-tab-pane :label="t('settings.tabMetrics')" name="metrics" lazy><MetricsToken /></el-tab-pane>
+      <el-tab-pane v-if="canWrite" :label="t('token.tab')" name="tokens" lazy><ManagementTokens /></el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -73,6 +74,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { settingsApi, type GatewaySettings } from '@/api/settings'
 import AlertSettings from '@/components/AlertSettings.vue'
 import MetricsToken from '@/components/MetricsToken.vue'
+import ManagementTokens from '@/components/ManagementTokens.vue'
 import SettlementNotice from '@/components/SettlementNotice.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'

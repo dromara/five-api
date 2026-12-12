@@ -5,11 +5,11 @@ from tortoise.transactions import in_transaction
 
 from app.models import User
 from app.schemas.user import PasswordReset, UserCreate, UserCreated, UserInfo, UserUpdate
-from app.services.auth import PLATFORM_ADMIN, hash_password, require_platform_admin
+from app.services.auth import PLATFORM_ADMIN, hash_password, require_platform_admin, require_session
 from app.services.management_events import record_event
 from app.services.passwords import resolve_new_password
 
-router = APIRouter(prefix="/api/users", tags=["platform accounts"])
+router = APIRouter(prefix="/api/users", tags=["platform accounts"], dependencies=[Depends(require_session)])
 
 
 def user_info(user: User) -> UserInfo:

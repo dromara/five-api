@@ -4,11 +4,13 @@ from json import JSONDecodeError
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from pydantic import ValidationError
 from tortoise.transactions import in_transaction
 
 from app.providers.registry import channel_protocols
-from app.models import APIKey, Channel, ModelGroup, RequestLog, Tenant, User
+from app.models import APIKey, Channel, ModelGroup, RequestLog, Settlement, Tenant, User
 from app import dependencies
 from app.schemas.api_key import (
     APIKeyCreateResponse, APIKeyResponse, APIKeyUpdate, TenantKeyCreate, TenantKeyUpdate,
@@ -21,7 +23,7 @@ from app.services.management_events import record_event
 from app.services.pre_checks import get_effective_allowed_models
 from app.services.quota import occupied_quota
 from app.services.rate_limit import RPM_CHECK_SCRIPT
-from app.services import tenant_bill
+from app.services import log_export, tenant_bill
 from app.services.spend_windows import normalize_limits, window_spend
 from app.utils.key_generator import generate_api_key
 
@@ -257,6 +259,91 @@ async def key_bill_csv(tenant_id: int | None = None, start: date | None = None, 
     })
 
 
+class TenantLogItem(BaseModel):
+    request_id: str
+    client_request_id: str
+    created_at: datetime
+    api_key_id: int
+    api_key_name: str
+    model_requested: str
+    endpoint: str
+    is_stream: bool
+    status_code: int
+    latency_ms: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cached_tokens: int
+    cost: float
+    usage_source: str
+    error_origin: str
+
+
+class TenantLogList(BaseModel):
+    total: int
+    items: list[TenantLogItem]
+
+
+async def _log_owner(actor: User, tenant_id: int | None) -> Tenant:
+    """The tenant whose requests are read: a tenant's own, or the one an administrator names."""
+    if actor.role == PLATFORM_ADMIN:
+        if tenant_id is None:
+            raise HTTPException(400, "tenant_id is required")
+        tenant = await Tenant.get_or_none(id=tenant_id)
+    else:
+        tenant = await Tenant.get_or_none(id=actor.tenant_id) if tenant_id in (None, actor.tenant_id) else None
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    return tenant
+
+
+@router.get("/keys/logs", response_model=TenantLogList)
+async def key_logs(
+    tenant_id: int | None = None, key_id: int | None = None, model: str | None = Query(None, max_length=64),
+    result: Literal["success", "error"] | None = None, start: datetime | None = None, end: datetime | None = None,
+    request_id: str | None = Query(None, max_length=36), client_request_id: str | None = Query(None, max_length=128),
+    before_id: int | None = Query(None, ge=1), page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+    actor: User = Depends(require_account),
+):
+    """A tenant's request metadata across keys. Never bodies, channels or upstream error text."""
+    tenant = await _log_owner(actor, tenant_id)
+    qs = log_export.filtered(
+        RequestLog.filter(tenant_id=tenant.id), key_id=key_id, model=model, result=result, start=start,
+        end=end, request_id=request_id, client_request_id=client_request_id,
+    )
+    page_qs = qs.filter(id__lt=before_id) if before_id else qs
+    rows = await page_qs.order_by("-id").offset(0 if before_id else (page - 1) * size).limit(size).values(
+        *log_export.TENANT_FIELDS)
+    return {"total": await qs.count(), "items": [log_export.tenant_item(row) for row in rows]}
+
+
+@router.get("/keys/logs.csv")
+async def key_logs_csv(
+    tenant_id: int | None = None, key_id: int | None = None, model: str | None = Query(None, max_length=64),
+    result: Literal["success", "error"] | None = None, start: datetime | None = None, end: datetime | None = None,
+    request_id: str | None = Query(None, max_length=36), client_request_id: str | None = Query(None, max_length=128),
+    lang: Literal["zh", "en"] = "zh", actor: User = Depends(require_account),
+):
+    tenant = await _log_owner(actor, tenant_id)
+    start, end = log_export.export_range(start, end)
+    qs = log_export.filtered(
+        RequestLog.filter(tenant_id=tenant.id), key_id=key_id, model=model, result=result, start=start,
+        end=end, request_id=request_id, client_request_id=client_request_id,
+    )
+    rows = await log_export.check_row_limit(qs)
+    prefixes = {key.id: key.key_prefix for key in await APIKey.filter(tenant_id=tenant.id)}
+    await record_event(actor, "logs.export", key_id or 0, tenant.id, {
+        "from": start.isoformat(), "to": end.isoformat(), "rows": rows, "key_id": key_id,
+        "model": model or "", "result": result or "",
+    })
+    stream = log_export.stream_csv(
+        qs, log_export.TENANT_FIELDS, log_export.TENANT_FIELDS,
+        log_export.header_lines(f"Five API {tenant.name}", start, end, lang), extra=prefixes)
+    name = f"five-api-logs-{log_export.day(start)}-{log_export.day(end)}.csv"
+    return StreamingResponse(stream, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
 @router.post("/keys", response_model=APIKeyCreateResponse, status_code=201)
 async def create_key(body: TenantKeyCreate, response: Response, actor: User = Depends(require_account)):
     if actor.role == PLATFORM_ADMIN:
@@ -318,12 +405,29 @@ async def update_key(key_id: int, request: Request, actor: User = Depends(requir
 
 
 @router.delete("/keys/{key_id}")
-async def revoke_key(key_id: int, actor: User = Depends(require_account)):
+async def revoke_key(key_id: int, permanent: bool = False, actor: User = Depends(require_account)):
+    """Revoke a key (kept in the list, spend history stays), or with permanent=true remove it.
+
+    Removing a key never gives its spend back to the tenant: quota_used lives on the tenant, and
+    request logs and daily usage keep the key's id and name.
+    """
     async with in_transaction():
-        key = await find_key(key_id, actor)
-        await APIKey.filter(id=key.id).update(is_enabled=False, is_revoked=True)
-        await record_event(actor, "key.revoke", key.id, key.tenant_id)
-    return {"message": "Key revoked"}
+        existing = await find_key(key_id, actor)
+        # Same lock order as everywhere else: tenant, then key.
+        await Tenant.filter(id=existing.tenant_id).select_for_update().first()
+        key = await scoped_keys(actor).filter(id=key_id).select_for_update().first()
+        if key is None:
+            raise HTTPException(404, "Key not found")
+        if not permanent:
+            await APIKey.filter(id=key.id).update(is_enabled=False, is_revoked=True)
+            await record_event(actor, "key.revoke", key.id, key.tenant_id)
+            return {"message": "Key revoked"}
+        if await Settlement.filter(api_key_id=key.id, state__in=("reserved", "uncertain", "pending", "failed")).exists():
+            raise HTTPException(409, "Key has unfinished settlements; resolve them before deleting")
+        await APIKey.filter(id=key.id).delete()
+        await record_event(actor, "key.delete", key.id, key.tenant_id,
+                           {"name": key.name, "prefix": key.key_prefix, "was_revoked": key.is_revoked})
+    return {"message": "Key deleted"}
 
 
 @router.get("/keys/{key_id}/usage")

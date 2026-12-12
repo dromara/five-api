@@ -59,7 +59,41 @@ export interface KeyBill {
   total: { request_count: number, written: number, pending: number }
 }
 
+export interface TenantLog {
+  request_id: string
+  client_request_id: string
+  created_at: string
+  api_key_id: number
+  api_key_name: string
+  model_requested: string
+  endpoint: string
+  is_stream: boolean
+  status_code: number
+  latency_ms: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cached_tokens: number
+  cost: number
+  usage_source: string
+  error_origin: string
+}
+
+export interface TenantLogFilter {
+  key_id?: number
+  model?: string
+  result?: 'success' | 'error'
+  start?: string
+  end?: string
+  request_id?: string
+  client_request_id?: string
+}
+
 export const keysApi = {
+  logs: async (params: TenantLogFilter & { page: number, size: number }): Promise<{ total: number, items: TenantLog[] }> =>
+    (await client.get('/keys/logs', { params })).data,
+  logsCsv: async (params: TenantLogFilter, lang: 'zh' | 'en'): Promise<Blob> =>
+    (await client.get('/keys/logs.csv', { params: { ...params, lang }, responseType: 'blob' })).data,
   bill: async (start: string, end: string): Promise<KeyBill> =>
     (await client.get('/keys/bill', { params: { start, end } })).data,
   billCsv: async (start: string, end: string, lang: 'zh' | 'en'): Promise<Blob> =>
@@ -73,5 +107,6 @@ export const keysApi = {
   create: async (body: any) => (await client.post('/keys', body)).data,
   update: async (id: number, body: any) => (await client.put(`/keys/${id}`, body)).data,
   remove: async (id: number) => (await client.delete(`/keys/${id}`)).data,
+  purge: async (id: number) => (await client.delete(`/keys/${id}`, { params: { permanent: true } })).data,
   usage: async (id: number) => (await client.get(`/keys/${id}/usage`)).data,
 }

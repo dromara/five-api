@@ -16,8 +16,9 @@
 
 - 一个租户一个账号。角色和账号的 tenant_id 创建后不可改；客户业务启停只有 Tenant.is_enabled 一个入口。
 - 管理员自用 Key 自动归内部 is_system 空间，不出现在客户列表；不提供管理员代客户建 Key 的入口。
-- 管理接口用密码登录换取 JWT（默认 60 分钟，`JWT_EXPIRE_MINUTES` 可改，aud 固定 five-api-management），无刷新令牌和长期管理 Token。每次请求从数据库读取角色、状态和 token_version，JWT 里自行添加的 role、tenant_id 无效；改密或平台重置密码撤销旧 JWT，临时密码首次登录必须修改。
+- 管理接口用密码登录换取 JWT（默认 60 分钟，`JWT_EXPIRE_MINUTES` 可改，aud 固定 five-api-management），无刷新令牌。每次请求从数据库读取角色、状态和 token_version，JWT 里自行添加的 role、tenant_id 无效；改密或平台重置密码撤销旧 JWT，临时密码首次登录必须修改。
 - 推理 Key 随机生成，数据库只存 SHA-256 摘要和前缀，明文只在创建响应中出现一次（no-store），前端关闭后清除。JWT 不能调用推理接口，推理 Key 不能访问管理接口。
+- **管理令牌**是平台管理员的第二种登录方式，给脚本和集成用：`fmk_` + 48 位随机字符，只在创建时返回一次，库里只存 SHA-256 和 12 位前缀（表 `management_tokens`）。令牌权限等同所属管理员账号，没有 scope；每次请求都重新校验账号：停用、改密或重置密码（`token_version` 变化）、角色变化、需要改密，令牌立即失效。默认 90 天、最长 365 天，可撤销、可限 IP，每令牌每分钟 600 次，`last_used_at` 每分钟最多写一次。只有平台管理员能在登录会话里（输入当前密码）创建，令牌不能创建令牌。以下端点只认密码会话、令牌一律 403：`PUT /api/password`、`/api/users*`（不让令牌再造管理员）、`/api/audit/*` 和 `GET /api/logs/{request_id}/audit`（请求正文与扫描结果）、`/api/settings/metrics-token*`、`/api/tokens*`；新增路由默认接受令牌，敏感端点必须挂 `require_session`，由 `tests/test_management_tokens.py` 逐路由检查。令牌写操作的管理事件 `detail.token_prefix` 记录前缀，区分脚本和人；推理 Key（`sk-`）不能访问管理接口，`fmk_` 令牌也不能调用推理接口，管理凭证与推理 Key 始终分离。
 - 上游凭据用 ENCRYPTION_KEY 加密，JWT 用 SECRET_KEY 签名，两者分开且不存数据库，见 [运维文档](OPERATIONS.md)。
 
 ## 额度与限流
@@ -34,6 +35,7 @@
 ## 查询边界
 
 - 所有租户查询在服务端限定归属，跨租户详情返回 404；视频查询、下载和历史任务同样先校验 Key 归属。
+- 租户的请求日志只有元数据：`GET /api/keys/logs`（列表，`key_id`、`model`、`result`、`start`、`end`、`request_id`、`client_request_id`、`before_id` 游标）和 `GET /api/keys/logs.csv`（导出，默认最近 7 天，最多 31 天或 10 万行，超过返回 422，流式输出，每次写一条 `logs.export` 管理事件，租户读不到）。固定字段白名单：请求号、时间、Key、模型、接口、流式、状态码、耗时、各类 tokens、费用、用量来源、错误来源；不含渠道、上游状态与错误原文、模型映射、成本明细、审计与扫描标记、IP、会话。平台管理员用 `GET /api/logs.csv`（更多列：租户、实际模型、渠道，同样的范围与行数上限）。`/api/logs`、`/api/audit` 对租户仍是 404。`request_logs` 有 `(tenant_id, id)`、`(tenant_id, api_key_id, id)`、`(tenant_id, created_at)` 复合索引支撑这些查询。
 - 租户只有 Key 页和改密入口。模型广场、价格管理、巡检和平台日志只对管理员开放。
 - 租户经 `GET /api/keys/channels` 只看到可用渠道的名称、协议、倍率、模型价格和健康状态，不含上游地址与密钥。
 - 一个渠道是一个上游账号，可以带两个协议入口：自己的协议（`provider`、`base_url`）和可选的另一种协议地址（`other_base_url`，例如 OpenAI 协议渠道的 Anthropic 地址）。Key、模型、模型映射、价格倍率和固定价、优先级、权重、超时共用，所以 DeepSeek 这类两种协议都提供的厂商只需配一个渠道。路由时按请求的协议选候选，并给供应商一个只读的「渠道视图」（同一个渠道，换成该协议的地址），仍是原生透传，不做协议互转；故障切换只在同一种协议内进行。限制：熔断和健康状态按渠道记，不按协议分开，其中一个入口连续失败会让整个渠道暂停；两个协议共用同一组上游 Key，需要不同 Key 的厂商仍配两个渠道。连接检测对两个入口各做一遍，健康检测和降智检测用渠道自己的协议；视频任务只在 OpenAI 协议入口。`GET /api/keys/models`（可带 `key_id`）按租户模型范围、Key 的模型白名单和绑定渠道列出可调用模型的客户价，多个渠道价格不同时显示最高价并标 `varies_by_route`，按实际服务渠道结算；别的租户的 Key 返回 404。
@@ -78,7 +80,10 @@
 | --- | --- |
 | `POST /api/login` | username、password，返回 access_token、expires_in、must_change_password |
 | `GET /api/me` | 当前账号、角色、tenant_id 和是否需要改密 |
-| `PUT /api/password` | old_password、new_password，返回新 JWT，旧 JWT 失效 |
+| `PUT /api/password` | old_password、new_password，返回新 JWT，旧 JWT 失效；管理令牌不可用 |
+| `GET/POST /api/tokens`、`DELETE /api/tokens/{id}` | 仅平台、仅密码会话；列出自己的管理令牌、创建（name、expires_in_days、allowed_ips、当前密码，明文只返回一次）、撤销 |
+| `GET /api/keys/logs`、`/api/keys/logs.csv` | 租户自己的请求元数据查询与导出；平台须带 `tenant_id`，否则 400 |
+| `GET /api/logs.csv` | 仅平台；全平台请求日志导出，可按 `tenant_id`、`api_key_id`、`model`、`result`、`start`、`end` 筛选 |
 | `POST /api/tenants` | 仅平台；创建租户及其账号，初始额度 0。只需 `username`，`name` 省略时与用户名相同，控制台不再单独填写名称。不传 `password` 时服务端生成一次性临时密码，只在本次响应的 `temporary_password` 中返回（no-store） |
 | `POST /api/users`、`PUT /api/users/{id}/password` | 仅平台；创建平台管理员、重置其密码。密码规则和 `temporary_password` 返回方式与租户相同 |
 | `PUT /api/tenants/{id}` | 仅平台；说明、启停、模型范围、Key 数量上限、共享限流（接口仍接受 `name`，控制台不再提供） |

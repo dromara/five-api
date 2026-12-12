@@ -20,6 +20,7 @@ _PATTERNS = [
     (re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"), "[REDACTED:slack_token]"),
     (re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/-]+=*"), r"\1[REDACTED]"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{12,}"), "[REDACTED]"),
+    (re.compile(r"\bfmk_[A-Za-z0-9]{12,}"), "[REDACTED]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"), "[REDACTED]"),
     (re.compile(r"""(?i)([?&](?:api[_-]?key|access_token|token|password|secret)=)[^&\s'"]+"""), r"\1[REDACTED]"),
     (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),

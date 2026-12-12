@@ -46,6 +46,13 @@ async def build(tenant: Tenant, start: date, end: date) -> dict:
             continue
         items.append({"api_key_id": key.id, "api_key_name": key.name, "key_prefix": key.key_prefix,
                       "request_count": requests, "written": spend, "pending": queued})
+    # Usage of keys deleted since: still part of the bill, shown under a placeholder name.
+    known = {key.id for key in keys}
+    for key_id, usage in sorted(written.items()):
+        if key_id not in known and (usage.get("requests") or usage.get("spend")):
+            items.append({"api_key_id": key_id, "api_key_name": f"(deleted #{key_id})", "key_prefix": "",
+                          "request_count": int(usage.get("requests") or 0),
+                          "written": Decimal(str(usage.get("spend") or 0)), "pending": Decimal(0)})
     return {
         "tenant": tenant.name, "start": start.isoformat(), "end": end.isoformat(),
         "generated_at": datetime.now(timezone.utc).isoformat(),

@@ -189,6 +189,8 @@ def create_app() -> FastAPI:
     app.include_router(insights.router)
     app.include_router(tenants.router)
     app.include_router(users.router)
+    from app.routers import tokens
+    app.include_router(tokens.router)
     app.include_router(metrics.router)
     from app.routers import settlements as settlement_router
     app.include_router(settlement_router.router)

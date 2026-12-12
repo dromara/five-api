@@ -12,8 +12,10 @@ from .usage_daily import UsageDaily
 from .management_event import ManagementEvent
 from .settlement import Settlement
 from .model_probe import ModelProbe
+from .management_token import ManagementToken
 
 __all__ = [
     "User", "Channel", "APIKey", "RequestLog", "RequestLogAudit", "ModelPrice", "ModelGroup",
     "SystemSetting", "SecurityKeyword", "Tenant", "UsageDaily", "ManagementEvent", "Settlement", "ModelProbe",
+    "ManagementToken",
 ]

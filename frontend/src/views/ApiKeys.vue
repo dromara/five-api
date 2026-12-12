@@ -43,12 +43,16 @@
             <el-switch v-else v-model="row.is_enabled" @change="toggle(row)" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="210" fixed="right">
+        <el-table-column :label="t('common.actions')" :width="auth.isPlatformAdmin ? 270 : 320" fixed="right">
           <template #default="{ row }">
             <el-button text @click="detail(row)">{{ t('common.view') }}</el-button>
+            <el-button v-if="!auth.isPlatformAdmin" text @click="openLogs(row)">{{ t('keys.logs') }}</el-button>
             <el-button v-if="!row.is_revoked" text type="primary" @click="edit(row)">{{ t('common.edit') }}</el-button>
             <el-popconfirm v-if="!row.is_revoked" :title="t('keys.revokeConfirm')" @confirm="revoke(row.id)">
               <template #reference><el-button text type="danger">{{ t('keys.revoke') }}</el-button></template>
+            </el-popconfirm>
+            <el-popconfirm :title="t('keys.purgeConfirm')" @confirm="purge(row.id)">
+              <template #reference><el-button text type="danger">{{ t('common.delete') }}</el-button></template>
             </el-popconfirm>
           </template>
         </el-table-column>
@@ -59,6 +63,9 @@
     </el-tab-pane>
     <el-tab-pane :label="t('keys.tabPrices')" name="prices" lazy>
       <el-card shadow="never"><ModelPricePanel :keys="keys.filter(key => !key.is_revoked)" /></el-card>
+    </el-tab-pane>
+    <el-tab-pane v-if="!auth.isPlatformAdmin" :label="t('keys.tabLogs')" name="logs" lazy>
+      <el-card shadow="never"><KeyLogPanel :keys="keys" :key-id="logKeyId" /></el-card>
     </el-tab-pane>
     <el-tab-pane v-if="!auth.isPlatformAdmin" :label="t('keys.tabBill')" name="bill" lazy>
       <el-card shadow="never"><KeyBillPanel /></el-card>
@@ -172,6 +179,7 @@ import { useI18n } from '@/i18n'
 import { useRoute } from 'vue-router'
 import WindowLimitsInput from '@/components/WindowLimitsInput.vue'
 import KeyBillPanel from '@/components/KeyBillPanel.vue'
+import KeyLogPanel from '@/components/KeyLogPanel.vue'
 import ModelPricePanel from '@/components/ModelPricePanel.vue'
 
 const auth = useAuthStore()
@@ -184,6 +192,8 @@ const page = ref(1), total = ref(0), editingId = ref<number | null>(null)
 const loading = ref(false), saving = ref(false), dialog = ref(false), showRaw = ref(false), showDetail = ref(false)
 const raw = ref('')
 const tab = ref('keys')
+const logKeyId = ref<number | null>(null)
+function openLogs(row: any) { logKeyId.value = row.id; tab.value = 'logs' }
 const defaults = () => ({ name: '', quota_total: -1, allowed_models: [] as string[], allowed_ips: [] as string[],
   channel_ids: [] as number[], expires_at: null as string | null, concurrent_limit: 5, rpm_limit: -1, tpm_limit: -1 })
 const platformDefaults = () => ({ model_group_id: null as number | null, quota_reset_day: null as number | null,
@@ -277,6 +287,12 @@ async function toggle(row: any) {
 }
 async function revoke(id: number) {
   try { await keysApi.remove(id); await load() } catch { ElMessage.error(t('common.deleteFailed')) }
+}
+async function purge(id: number) {
+  try { await keysApi.purge(id); await load() } catch (error: any) {
+    const detail = error?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : t('common.deleteFailed'))
+  }
 }
 async function detail(row: any) {
   selected.value = row; usage.value = []; showDetail.value = true

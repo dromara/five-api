@@ -48,7 +48,7 @@ Five API 是一个多租户 AI 网关。你接入 OpenAI、Claude、Gemini、Dee
 <table>
   <tr>
     <td width="50%"><img src="docs/images/tenants.png" alt="账号管理"><br><sub><b>多租户</b>：开户、额度、共享限流</sub></td>
-    <td width="50%"><img src="docs/images/keys.png" alt="租户用量"><br><sub><b>租户自助</b>：自己管 Key，看用量和账单</sub></td>
+    <td width="50%"><img src="docs/images/keys.png" alt="租户用量"><br><sub><b>租户自助</b>：自己管 Key，看用量、账单和请求明细</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/audit.png" alt="请求审计"><br><sub><b>安全审计</b>：密钥扫描、打码指纹、AI 审查报告</sub></td>

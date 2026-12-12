@@ -7,12 +7,13 @@ from app.models import APIKey, ManagementEvent, RequestLog, RequestLogAudit, Use
 from app.services.ai_audit import MIN_CHARS, _mark, _verdict, build_excerpt, is_final
 from app.services.audit import saved_transcript
 from app.services.content_filter import keyword_was_hit
-from app.services.auth import require_audit_reader
+from app.services.auth import require_audit_reader, require_session
 from app.services.management_events import record_view
 from app.services.redaction import secret_findings
 from app.services.settings_service import ai_audit_config
 
-router = APIRouter(prefix="/api/audit", tags=["audit"])
+# Request bodies and scan results are for a person signed in with a password, not for scripts.
+router = APIRouter(prefix="/api/audit", tags=["audit"], dependencies=[Depends(require_session)])
 
 MAX_REVIEW = 20
 _SCAN_LIMIT = 1000

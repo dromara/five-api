@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.models import User
 from app.services import alerts
-from app.services.auth import require_platform_admin
+from app.services.auth import require_platform_admin, require_session
 from app.services.settings_service import (
     gateway_config,
     metrics_token,
@@ -42,12 +42,12 @@ async def update_settings(
     return await patch_gateway_config(body.model_dump(exclude_none=True))
 
 
-@router.get("/metrics-token")
+@router.get("/metrics-token", dependencies=[Depends(require_session)])
 async def get_metrics_token(_: User = Depends(require_platform_admin)):
     return {"token": await metrics_token()}
 
 
-@router.post("/metrics-token/reset")
+@router.post("/metrics-token/reset", dependencies=[Depends(require_session)])
 @audit_mutation("metrics_token.rotate")
 async def regenerate_metrics_token(_: User = Depends(require_platform_admin)):
     return {"token": await reset_metrics_token()}

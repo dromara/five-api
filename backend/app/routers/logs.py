@@ -2,10 +2,13 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.models import User, RequestLog, RequestLogAudit
-from app.services.auth import require_audit_reader
+from app.models import RequestLog, RequestLogAudit, Tenant, User
+from app.services import log_export
+from app.services.auth import require_audit_reader, require_session
+from app.services.management_events import record_event
 from app.services.management_events import record_view
 from app.services.redaction import secret_findings
 from app.services.content_filter import keyword_was_hit
@@ -17,6 +20,9 @@ class LogResponse(BaseModel):
     id: int
     request_id: str
     client_request_id: str = ""
+    tenant_id: int = 0
+    tenant_name: str = ""
+    tenant_is_system: bool = False
     api_key_id: int
     api_key_name: str
     channel_id: int | None
@@ -61,9 +67,12 @@ class LogListResponse(BaseModel):
     items: list[LogResponse]
 
 
-def _to_log(r: RequestLog) -> LogResponse:
+def _to_log(r: RequestLog, tenant: Tenant | None = None) -> LogResponse:
     return LogResponse(
         id=r.id,
+        tenant_id=r.tenant_id,
+        tenant_name=tenant.name if tenant else "",
+        tenant_is_system=bool(tenant and tenant.is_system),
         request_id=r.request_id,
         client_request_id=r.client_request_id,
         api_key_id=r.api_key_id,
@@ -106,6 +115,8 @@ async def list_logs(
     api_key_id: int | None = None,
     client_request_id: str | None = Query(None, max_length=128),
     api_key_name: str | None = Query(None, max_length=100),
+    tenant_id: int | None = None,
+    tenant_name: str | None = Query(None, max_length=100),
     model: str | None = None,
     result: Literal["success", "error"] | None = None,
     error_origin: str | None = None,
@@ -120,6 +131,10 @@ async def list_logs(
         qs = qs.filter(api_key_id=api_key_id)
     if api_key_name and (key_name := api_key_name.strip()):
         qs = qs.filter(api_key_name__icontains=key_name)
+    if tenant_id is not None:
+        qs = qs.filter(tenant_id=tenant_id)
+    if tenant_name and (name := tenant_name.strip()):
+        qs = qs.filter(tenant_id__in=await Tenant.filter(name__icontains=name).values_list("id", flat=True))
     if model:
         qs = qs.filter(model_requested=model)
     if result == "success":
@@ -139,7 +154,7 @@ async def list_logs(
         .offset((page - 1) * size)
         .limit(size)
         .only(
-            "id", "request_id", "api_key_id", "api_key_name", "channel_id", "channel_name",
+            "id", "request_id", "tenant_id", "api_key_id", "api_key_name", "channel_id", "channel_name",
             "model_requested", "model_actual", "provider", "endpoint",
             "prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens",
             "cache_write_tokens", "cost", "usage_source", "client_request_id",
@@ -148,7 +163,37 @@ async def list_logs(
             "has_audit", "ai_review", "security_hit", "session_id", "cache_savings", "created_at",
         )
     )
-    return LogListResponse(total=total, items=[_to_log(r) for r in items])
+    tenants = {t.id: t for t in await Tenant.filter(id__in={r.tenant_id for r in items})}
+    return LogListResponse(total=total, items=[_to_log(r, tenants.get(r.tenant_id)) for r in items])
+
+
+@router.get(".csv")
+async def export_logs(
+    tenant_id: int | None = None, tenant_name: str | None = Query(None, max_length=100),
+    api_key_id: int | None = None, api_key_name: str | None = Query(None, max_length=100),
+    model: str | None = Query(None, max_length=64), error_origin: str | None = None,
+    result: Literal["success", "error"] | None = None, start: datetime | None = None, end: datetime | None = None,
+    lang: Literal["zh", "en"] = "zh", actor: User = Depends(require_audit_reader),
+):
+    start, end = log_export.export_range(start, end)
+    qs = log_export.filtered(
+        RequestLog.filter(tenant_id=tenant_id) if tenant_id is not None else RequestLog.all(),
+        key_id=api_key_id, model=model, result=result, start=start, end=end)
+    if tenant_name and (name := tenant_name.strip()):
+        qs = qs.filter(tenant_id__in=await Tenant.filter(name__icontains=name).values_list("id", flat=True))
+    if api_key_name and (key_name := api_key_name.strip()):
+        qs = qs.filter(api_key_name__icontains=key_name)
+    if error_origin:
+        qs = qs.filter(error_origin=error_origin)
+    rows = await log_export.check_row_limit(qs)
+    await record_event(actor, "logs.export", api_key_id or 0, tenant_id or 0, {
+        "from": start.isoformat(), "to": end.isoformat(), "rows": rows, "key_id": api_key_id,
+        "model": model or "", "result": result or ""})
+    stream = log_export.stream_csv(qs, log_export.PLATFORM_FIELDS, log_export.PLATFORM_FIELDS,
+                                   log_export.header_lines("Five API logs", start, end, lang))
+    name = f"five-api-logs-{log_export.day(start)}-{log_export.day(end)}.csv"
+    return StreamingResponse(stream, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.get("/{request_id}", response_model=LogResponse)
@@ -156,10 +201,10 @@ async def get_log(request_id: str, _: User = Depends(require_audit_reader)):
     r = await RequestLog.get_or_none(request_id=request_id)
     if r is None:
         raise HTTPException(status_code=404, detail="Log not found")
-    return _to_log(r).model_copy(update={"cost_detail": r.cost_detail})
+    return _to_log(r, await Tenant.get_or_none(id=r.tenant_id)).model_copy(update={"cost_detail": r.cost_detail})
 
 
-@router.get("/{request_id}/audit", response_model=LogAuditResponse)
+@router.get("/{request_id}/audit", response_model=LogAuditResponse, dependencies=[Depends(require_session)])
 async def get_log_audit(request_id: str, actor: User = Depends(require_audit_reader)):
     """请求正文单独取。打开日志详情不读这段，避免每次点开都拉一大片内容。"""
     r = await RequestLog.get_or_none(request_id=request_id)

@@ -5,14 +5,18 @@ from tortoise.transactions import in_transaction
 
 from app.models import ManagementEvent, User
 from app.services.redaction import redact
+from app.services.request_context import token_prefix
 
 
 async def record_event(actor: User, action: str, target_id: int, tenant_id: int = 0,
                        detail: dict | None = None, operation_id: str | None = None):
     # Call inside the mutation's transaction. Never record passwords or raw keys.
+    detail = dict(detail or {})
+    if prefix := token_prefix.get():
+        detail["token_prefix"] = prefix  # tells a script from a person at the console
     return await ManagementEvent.create(
         operation_id=operation_id or str(uuid4()), actor_id=actor.id,
-        tenant_id=tenant_id, action=action, target_id=target_id, detail=redact(detail or {}),
+        tenant_id=tenant_id, action=action, target_id=target_id, detail=redact(detail),
     )
 
 

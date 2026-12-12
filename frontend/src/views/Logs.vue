@@ -12,6 +12,9 @@
         <el-form-item :label="t('common.model')">
           <el-input v-model="filters.model" placeholder="gpt-4o" clearable style="width: 150px" />
         </el-form-item>
+        <el-form-item :label="t('logs.tenant')">
+          <el-input v-model="filters.tenant_name" clearable style="width: 150px" @keyup.enter="search" />
+        </el-form-item>
         <el-form-item :label="t('logs.key')">
           <el-input
             v-model="filters.api_key_name"
@@ -38,6 +41,7 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="search">{{ t('common.search') }}</el-button>
+          <el-button :loading="exporting" @click="exportCsv">{{ t('tlog.export') }}</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -52,6 +56,9 @@
             <el-tag v-if="row.has_audit" size="small" type="warning" round>{{ t('common.yes') }}</el-tag>
             <span v-else class="muted">-</span>
           </template>
+        </el-table-column>
+        <el-table-column :label="t('logs.tenant')" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.tenant_is_system ? t('keys.platformOwn') : (row.tenant_name || '-') }}</template>
         </el-table-column>
         <el-table-column prop="api_key_name" :label="t('logs.key')" min-width="80" show-overflow-tooltip />
         <el-table-column prop="model_requested" :label="t('common.model')" min-width="120" show-overflow-tooltip />
@@ -132,6 +139,7 @@
             </el-descriptions-item>
             <el-descriptions-item v-if="detail.client_request_id" :label="t('logs.clientRequestId')">{{ detail.client_request_id }}</el-descriptions-item>
             <el-descriptions-item :label="t('logs.usageSource')">{{ detail.usage_source }}</el-descriptions-item>
+            <el-descriptions-item :label="t('logs.tenant')">{{ detail.tenant_is_system ? t('keys.platformOwn') : detail.tenant_name }} (#{{ detail.tenant_id }})</el-descriptions-item>
             <el-descriptions-item :label="t('logs.key')">{{ detail.api_key_name }} (#{{ detail.api_key_id }})</el-descriptions-item>
             <el-descriptions-item :label="t('logs.channel')">{{ detail.channel_name }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.model')">{{ detail.model_requested }} &rarr; {{ detail.model_actual }}</el-descriptions-item>
@@ -259,7 +267,7 @@ import { logsApi } from '@/api/logs'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 
@@ -293,6 +301,7 @@ const dateRange = ref<[Date, Date] | null>(null)
 const filters = ref({
   model: '',
   api_key_name: '',
+  tenant_name: '',
   result: '' as '' | 'success' | 'error',
   error_origin: '',
 })
@@ -317,6 +326,7 @@ async function load() {
     const params: any = { page: page.value, size: 20 }
     if (filters.value.model) params.model = filters.value.model
     if (filters.value.api_key_name.trim()) params.api_key_name = filters.value.api_key_name.trim()
+    if (filters.value.tenant_name.trim()) params.tenant_name = filters.value.tenant_name.trim()
     if (filters.value.result) params.result = filters.value.result
     if (filters.value.error_origin) params.error_origin = filters.value.error_origin
     if (dateRange.value) {
@@ -330,6 +340,39 @@ async function load() {
     ElMessage.error(t('logs.loadFailed'))
   } finally {
     loading.value = false
+  }
+}
+
+const exporting = ref(false)
+// Same filters as the list; the server limits an export to 31 days and 100,000 rows (default: last 7 days).
+async function exportCsv() {
+  exporting.value = true
+  try {
+    const f = filters.value
+    const params: any = {}
+    if (f.model) params.model = f.model
+    if (f.api_key_name.trim()) params.api_key_name = f.api_key_name.trim()
+    if (f.tenant_name.trim()) params.tenant_name = f.tenant_name.trim()
+    if (f.result) params.result = f.result
+    if (f.error_origin) params.error_origin = f.error_origin
+    if (dateRange.value) {
+      params.start = dayjs(dateRange.value[0]).startOf('day').toISOString()
+      params.end = dayjs(dateRange.value[1]).endOf('day').toISOString()
+    }
+    const blob = await logsApi.csv(params, locale.current)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `five-api-logs-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (error: any) {
+    // A rejected export carries the server's reason (range or row limit) in the blob body.
+    let detail = ''
+    try { detail = JSON.parse(await error?.response?.data?.text?.()).detail } catch { /* generic message */ }
+    ElMessage.error(typeof detail === 'string' && detail ? detail : t('tlog.exportFailed'))
+  } finally {
+    exporting.value = false
   }
 }
 

@@ -7,10 +7,11 @@ import jwt
 from jwt.exceptions import InvalidTokenError
 from passlib.context import CryptContext
 
+from app import dependencies
 from app.config import settings
-from app.models import User, APIKey, Tenant
+from app.models import ManagementToken, User, APIKey, Tenant
 from app.utils.ip_check import check_ip_allowed, get_client_ip
-from app.services.request_context import remember_credential
+from app.services.request_context import remember_credential, token_prefix
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__truncate_error=True)
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -21,6 +22,9 @@ TENANT = "tenant"
 
 DEFAULT_ADMIN_PASSWORD = "admin123"
 PASSWORD_CHANGE_REQUIRED = "Password change required"
+TOKEN_PREFIX = "fmk_"
+TOKEN_RPM = 600
+TOKEN_SEEN_SECONDS = 60
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -39,25 +43,72 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
+def _invalid_token() -> HTTPException:
+    return HTTPException(status_code=401, detail="Invalid management token")
+
+
+async def _token_admin(request: Request, raw: str) -> User:
+    """Platform administrator behind a fmk_ token; it is their login, with exactly their permissions."""
+    token = await ManagementToken.get_or_none(token_hash=hash_api_key(raw))
+    now = datetime.now(timezone.utc)
+    if token is None or token.revoked_at is not None or _aware(token.expires_at) <= now:
+        raise _invalid_token()
+    admin = await User.get_or_none(id=token.user_id, is_active=True)
+    if (admin is None or admin.role != PLATFORM_ADMIN or admin.tenant_id is not None
+            or admin.must_change_password or admin.token_version != token.user_token_version):
+        raise HTTPException(status_code=401, detail="Token revoked or account unavailable")
+    if not check_ip_allowed(token.allowed_ips, get_client_ip(request)):
+        raise HTTPException(status_code=403, detail="IP address not allowed")
+    redis = await dependencies.get_redis()
+    from app.services.rate_limit import RPM_CHECK_SCRIPT
+    if not await redis.eval(RPM_CHECK_SCRIPT, 1, f"five:management:token:{token.id}", TOKEN_RPM, 60):
+        raise HTTPException(429, "Management token rate limit exceeded", headers={"Retry-After": "60"})
+    seen = _aware(token.last_used_at) if token.last_used_at else None
+    if seen is None or (now - seen).total_seconds() >= TOKEN_SEEN_SECONDS:
+        await ManagementToken.filter(id=token.id).update(last_used_at=now)
+    token_prefix.set(token.prefix)
+    request.state.auth_kind = "token"
+    return admin
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 async def get_current_admin(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> User:
     if credentials is None:
         raise HTTPException(status_code=401, detail="Missing management token")
     remember_credential(credentials.credentials)
+    request.state.auth_kind = "session"
+    token_prefix.set("")
+    if credentials.credentials.startswith(TOKEN_PREFIX):
+        admin = await _token_admin(request, credentials.credentials)
+    else:
+        admin = await _session_admin(credentials.credentials)
+    return await _check_role(admin)
+
+
+async def _session_admin(raw: str) -> User:
     try:
         payload = jwt.decode(
-            credentials.credentials, settings.SECRET_KEY,
+            raw, settings.SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM], audience="five-api-management",
             options={"require": ["exp", "sub", "aud"]},
         )
         admin_id = int(payload["sub"])
         version = int(payload.get("ver", 0))
     except (InvalidTokenError, ValueError, TypeError, KeyError):
-        raise HTTPException(status_code=401, detail="Invalid management token")
+        raise _invalid_token()
     admin = await User.get_or_none(id=admin_id, is_active=True)
     if admin is None or version != admin.token_version:
         raise HTTPException(status_code=401, detail="Token revoked or account unavailable")
+    return admin
+
+
+async def _check_role(admin: User) -> User:
     if admin.role not in {PLATFORM_ADMIN, TENANT}:
         raise HTTPException(status_code=403, detail="Account has no assigned role")
     if admin.role == TENANT:
@@ -67,6 +118,12 @@ async def get_current_admin(
     elif admin.tenant_id is not None:
         raise HTTPException(status_code=403, detail="Invalid administrator binding")
     return admin
+
+
+async def require_session(request: Request, _: User = Depends(get_current_admin)) -> None:
+    """Endpoints that must not be reachable with a management token: accounts, secrets, request bodies."""
+    if getattr(request.state, "auth_kind", "") == "token":
+        raise HTTPException(status_code=403, detail="Not available to management tokens; sign in with a password")
 
 
 async def require_account(admin: User = Depends(get_current_admin)) -> User:

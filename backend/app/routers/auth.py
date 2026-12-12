@@ -10,6 +10,7 @@ from app.services.auth import (
     create_access_token,
     get_current_admin,
     hash_password,
+    require_session,
     verify_password,
 )
 from app.utils.ip_check import get_client_ip
@@ -82,7 +83,7 @@ async def me(admin: User = Depends(get_current_admin)):
     return UserInfo.model_validate(admin, from_attributes=True)
 
 
-@router.put("/password", response_model=TokenResponse)
+@router.put("/password", response_model=TokenResponse, dependencies=[Depends(require_session)])
 async def change_password(body: ChangePasswordRequest, admin: User = Depends(get_current_admin)):
     if not verify_password(body.old_password, admin.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Wrong old password")

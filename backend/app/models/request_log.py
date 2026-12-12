@@ -43,3 +43,5 @@ class RequestLog(Model):
 
     class Meta:
         table = "request_logs"
+        # Tenant-scoped listing, per-key listing and date-range export.
+        indexes = [("tenant_id", "id"), ("tenant_id", "api_key_id", "id"), ("tenant_id", "created_at")]

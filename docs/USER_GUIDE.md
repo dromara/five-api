@@ -79,6 +79,10 @@ curl https://your-gateway/v1/chat/completions \
 - 并发请求可能一起越过额度，超出部分照实扣费。要留余量就把额度设得比预算低一点。
 - 撤销 Key 不会清掉已用金额，新建 Key 也不会恢复额度。
 
+### 查请求明细
+
+「API Key」页的「请求日志」标签页可以跨 Key 查自己的调用：按 Key、模型、成功/失败、时间范围和请求号筛选，点开一行看 tokens、流式、错误来源等。每把 Key 行上的「日志」按钮会带着这把 Key 跳过来。右上角「导出 CSV」按当前筛选导出，默认最近 7 天，最多 31 天、10 万行，超出会提示缩小范围。日志只有元数据，不含提示词、回复、渠道和上游错误；时间按 UTC，保留期见运维文档（默认 90 天）。响应头里的 `X-Request-ID` 可以直接拿来搜。
+
 ### 5. 额度用完或被限流
 
 | 现象 | 含义 | 怎么办 |
@@ -125,6 +129,19 @@ curl https://your-gateway/v1/chat/completions \
 | 渠道是否健康、模型有没有退化 | 「渠道」和模型巡检结果 |
 | 租户额度快用完 | 「租户账号」调额，或等待租户联系 |
 | 结算出现 failed / uncertain | 「系统设置」处理，处理前先读 [运维文档](OPERATIONS.md#结算异常) |
+
+### 用脚本管理平台
+
+长期运行的脚本不要存账号密码，用管理令牌：「系统设置 → API 令牌」，输入当前密码创建，明文只显示一次。令牌与你的账号权限相同，但不能管理管理员账号、读请求正文或指标令牌；改密、账号停用后立即失效，建议为每个脚本单独建一个并限制来源 IP。
+
+```bash
+TOKEN=fmk_xxxxxxxx   # 创建时复制的明文
+curl -H "Authorization: Bearer $TOKEN" https://gateway.example.com/api/tenants
+curl -H "Authorization: Bearer $TOKEN" -X PUT https://gateway.example.com/api/tenants/3/quota \
+  -H 'Content-Type: application/json' -d "{\"operation_id\":\"$(uuidgen)\",\"quota_total\":\"50\",\"reason\":\"top-up\"}"
+curl -H "Authorization: Bearer $TOKEN" -o logs.csv \
+  'https://gateway.example.com/api/logs.csv?tenant_id=3&start=2026-12-01T00:00:00Z&end=2026-12-08T00:00:00Z'
+```
 
 租户拿到账号后问得最多的是「怎么接 Claude Code」，可以直接把本页「租户」一节和 [接入教程](CLIENTS.md) 发给他们。
 
