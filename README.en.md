@@ -2,6 +2,8 @@
 
 # Five API
 
+### 📖 [Documentation dromara.org/five-api/en](https://dromara.org/five-api/en/) · [中文](https://dromara.org/five-api/)
+
 **A lightweight, pass-through multi-tenant AI gateway: hand out budgets, rate limits and audit to others, and account for every charge**
 
 <a href="README.md">简体中文</a> | <strong>English</strong>
@@ -10,9 +12,9 @@
 [![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
 [![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
-[![Docs](https://img.shields.io/badge/docs-dromara.github.io%2Ffive--api-blue)](https://dromara.github.io/five-api/)
+[![Docs](https://img.shields.io/badge/docs-dromara.org%2Ffive--api-blue)](https://dromara.org/five-api/)
 
-[Documentation](https://dromara.github.io/five-api/en/) · [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
+[User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
 
 </div>
 
@@ -273,9 +275,9 @@ See the [contribution guide](CONTRIBUTING.md) for test setup, dependencies and m
 
 | Resource | Link |
 | --- | --- |
-| Documentation | [Docs site](https://dromara.github.io/five-api/) · [API reference](https://dromara.github.io/five-api/en/api) |
+| Documentation | [Docs site](https://dromara.org/five-api/) · [API reference](https://dromara.org/five-api/en/api) |
 | Docs (Chinese source) | [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Design](docs/DESIGN.md) · [Benchmarks](docs/BENCHMARK.md) |
-| Plans | [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
+| Plans | [Changelog](CHANGELOG.md) |
 | Questions and ideas | [Issues](https://github.com/dromara/five-api/issues) |
 | Bugs and feature requests | [GitHub Issues](https://github.com/dromara/five-api/issues); newcomers can start with [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) |
 | Security | Do not open public issues or attach keys, prompts or database contents; open a non-sensitive issue to request a private channel |

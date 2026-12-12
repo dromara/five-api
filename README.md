@@ -2,6 +2,8 @@
 
 # Five API
 
+### 📖 [在线文档 dromara.org/five-api](https://dromara.org/five-api/) · [English](https://dromara.org/five-api/en/)
+
 **轻量、原生透传的多租户 AI 网关：给别人分额度、限流、审计，每一笔都算清楚**
 
 开户、分额度、租户自管 Key，Claude Code 和 Codex 直接接入。一条命令部署，MIT 许可，没有企业版。
@@ -12,9 +14,9 @@
 [![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
 [![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
-[![Docs](https://img.shields.io/badge/docs-dromara.github.io%2Ffive--api-blue)](https://dromara.github.io/five-api/)
+[![Docs](https://img.shields.io/badge/docs-dromara.org%2Ffive--api-blue)](https://dromara.org/five-api/)
 
-[文档站](https://dromara.github.io/five-api/) · [快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
+[快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [更新记录](CHANGELOG.md)
 
 ![Five API 控制台](docs/images/dashboard.png)
 
@@ -113,7 +115,7 @@ OpenAI SDK 把 `base_url` 改成 `http://服务器IP:8080/v1`，Anthropic SDK �
 cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test_billing_reliability.py tests/test_fast_billing.py
 ```
 
-设计细节见 [为什么我们的计费不会漏钱](docs/articles/why-billing-does-not-leak.md)。
+计费的设计细节见 [设计文档](docs/DESIGN.md) 的「额度与限流」一节。
 
 ![成本洞察](docs/images/insights.png)
 
@@ -318,13 +320,13 @@ cd backend && ../.venv/bin/pytest -q
 | `backend/tests/` | 快测与连真实 MySQL、Redis 的集成测试 |
 | `frontend/src/` | 管理控制台 |
 
-新贡献者可以从 [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) 或 [路线图](docs/ROADMAP.md) 里的任务开始，测试环境与约定见 [贡献指南](CONTRIBUTING.md)。
+新贡献者可以从 [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) 开始，测试环境与约定见 [贡献指南](CONTRIBUTING.md)。
 
 ## 社区与支持
 
 | 资源 | 入口 |
 | --- | --- |
-| 文档 | [文档站](https://dromara.github.io/five-api/) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
+| 文档 | [在线文档](https://dromara.org/five-api/) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
 | 使用问题与想法 | [Issues](https://github.com/dromara/five-api/issues) |
 | 缺陷与功能建议 | [GitHub Issues](https://github.com/dromara/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
 | 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；先开一个不含敏感信息的 Issue 申请私下沟通 |

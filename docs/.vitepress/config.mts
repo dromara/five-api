@@ -22,40 +22,22 @@ function repoLinks(md: any) {
 }
 
 const zhNav = [
-  { text: '开始', link: '/USER_GUIDE' },
-  { text: '指南', items: [
-    { text: '使用指南', link: '/USER_GUIDE' },
-    { text: '客户端接入', link: '/CLIENTS' },
-  ] },
-  { text: '运维', items: [
-    { text: '运维文档', link: '/OPERATIONS' },
-    { text: '压测报告', link: '/BENCHMARK' },
-  ] },
-  { text: 'API', link: '/DESIGN#管理-api' },
-  { text: '架构', items: [
-    { text: '设计文档', link: '/DESIGN' },
-  ] },
-  { text: '贡献', items: [
-    { text: '路线图', link: '/ROADMAP' },
-    { text: '贡献指南', link: `${REPO}/blob/main/CONTRIBUTING.md` },
-  ] },
+  { text: '使用指南', link: '/USER_GUIDE' },
+  { text: '客户端接入', link: '/CLIENTS' },
+  { text: '运维', link: '/OPERATIONS' },
+  { text: '设计与 API', link: '/DESIGN' },
+  { text: '压测报告', link: '/BENCHMARK' },
   { text: '更新记录', link: `${REPO}/blob/main/CHANGELOG.md` },
 ]
 
 const zhSidebar = [
-  { text: '开始', items: [
+  { text: '文档', items: [
+    { text: '首页', link: '/' },
     { text: '使用指南', link: '/USER_GUIDE' },
     { text: '客户端接入', link: '/CLIENTS' },
-  ] },
-  { text: '运维', items: [
     { text: '运维文档', link: '/OPERATIONS' },
+    { text: '设计与 API', link: '/DESIGN' },
     { text: '压测报告', link: '/BENCHMARK' },
-  ] },
-  { text: '架构', items: [
-    { text: '设计文档', link: '/DESIGN' },
-  ] },
-  { text: '项目', items: [
-    { text: '路线图', link: '/ROADMAP' },
   ] },
 ]
 
@@ -121,7 +103,6 @@ export default defineConfig({
             { text: 'Client setup', link: '/CLIENTS' },
             { text: 'Design', link: '/DESIGN' },
             { text: 'Benchmarks', link: '/BENCHMARK' },
-            { text: 'Roadmap', link: '/ROADMAP' },
           ] },
         ],
       },

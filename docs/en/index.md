@@ -13,5 +13,5 @@ Five API is a self-hosted AI gateway: multi-channel routing, per-tenant billing 
 ## Other resources
 
 - The interactive OpenAPI reference of a running gateway is served at `/docs`, and the raw schema at `/openapi.json`.
-- Detailed guides are in Chinese: [User guide](/USER_GUIDE), [Client setup](/CLIENTS), [Design](/DESIGN), [Benchmarks](/BENCHMARK), [Roadmap](/ROADMAP).
+- Detailed guides are in Chinese: [User guide](/USER_GUIDE), [Client setup](/CLIENTS), [Design](/DESIGN), [Benchmarks](/BENCHMARK).
 - Release notes: [CHANGELOG](https://github.com/dromara/five-api/blob/main/CHANGELOG.md). Contributing: [CONTRIBUTING](https://github.com/dromara/five-api/blob/main/CONTRIBUTING.md).

@@ -38,7 +38,7 @@ git fetch origin pull/N/head:pr-N                           # 取代码
 
 读代码之前，根据汇总先判断：
 
-- 是否符合 `docs/DESIGN.md` 的范围，是否落在 `docs/ROADMAP.md`「不做」一节里？一个 PR 只做一件事。
+- 是否符合 `docs/DESIGN.md` 的范围，是否落在 `docs/DESIGN.md`「范围」一节里？一个 PR 只做一件事。
 - 改动体量。无关文件很多时，请作者拆分。
 - 是否与其他未合并 PR 改了同一批文件。最常见的冲突是 `CHANGELOG.md`。
 - PR 模板（改了什么 / 验证 / 升级）是否有实质内容；作者自己写明「没做」的验证，要在自己的验证里补上。
