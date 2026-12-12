@@ -10,6 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
 [![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
+[![Docs](https://img.shields.io/badge/docs-dromara.github.io%2Ffive--api-blue)](https://dromara.github.io/five-api/)
 
 [Documentation](https://dromara.github.io/five-api/en/) · [User guide](docs/USER_GUIDE.md) · [Clients](docs/CLIENTS.md) · [Operations](docs/OPERATIONS.md) · [Benchmarks](docs/BENCHMARK.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) (linked documents are in Chinese)
 

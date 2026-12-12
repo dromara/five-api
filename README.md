@@ -12,6 +12,7 @@
 [![Release](https://img.shields.io/github/v/release/dromara/five-api?color=brightgreen)](https://github.com/dromara/five-api/releases/latest)
 [![License](https://img.shields.io/github/license/dromara/five-api?color=brightgreen)](LICENSE)
 [![Image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/dromara/five-api/pkgs/container/five-api)
+[![Docs](https://img.shields.io/badge/docs-dromara.github.io%2Ffive--api-blue)](https://dromara.github.io/five-api/)
 
 [文档站](https://dromara.github.io/five-api/) · [快速开始](#quick-start) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [压测报告](docs/BENCHMARK.md) · [路线图](docs/ROADMAP.md) · [更新记录](CHANGELOG.md)
 
