@@ -1,0 +1,33 @@
+name: Docs check
+on:
+  pull_request:
+    paths: ["docs/**", "README.md", "README.en.md", ".github/workflows/docs-check.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+      # VitePress fails the build on any dead internal link.
+      - run: npm run build
+      - name: Check links to this project
+        uses: lycheeverse/lychee-action@v2
+        with:
+          # Only links we control: a third-party page timing out is not our build's failure.
+          args: >-
+            --no-progress --max-retries 2 --timeout 20 --accept 200,201,204,301,302,403,429
+            --exclude-path docs/node_modules
+            --include '^https://(github\.com/dromara/five-api|dromara\.github\.io/five-api)'
+            'docs/**/*.md' 'README.md' 'README.en.md'
+          fail: true

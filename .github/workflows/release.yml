@@ -11,6 +11,8 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+    with:
+      image: false
   image:
     needs: checks
     runs-on: ubuntu-latest
