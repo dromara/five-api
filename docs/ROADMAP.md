@@ -8,7 +8,7 @@ Five API 的方向是：**给别人分 AI 额度、每一笔都要算清楚的�
 
 - 每月一个小版本（0.5、0.6……），在 [更新记录](../CHANGELOG.md) 写明用户可见变化、迁移和升级步骤。
 - 安全和计费问题随时发补丁版本（如 0.4.1）。
-- 打 `v*` 标签后 CI 自动构建 amd64/arm64 镜像推送到 `ghcr.io/timmy1688/five-api`，并生成 GitHub Release。
+- 打 `v*` 标签后 CI 自动构建 amd64/arm64 镜像推送到 `ghcr.io/dromara/five-api`，并生成 GitHub Release。
 - 1.0 之前可能有不兼容的改动，都会在更新记录里给出迁移方式。
 
 ## 近期（0.5）

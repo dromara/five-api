@@ -2,9 +2,16 @@
 
 Five API is a self-hosted AI gateway: multi-channel routing, per-tenant billing and native protocol passthrough.
 
-The English documentation is being written. Until then:
+## Start here
 
-- Start with the [English README](https://github.com/dromara/five-api/blob/main/README.en.md) for deployment and the feature overview.
-- The detailed guides are in Chinese: [User guide](/USER_GUIDE), [Operations](/OPERATIONS), [Design](/DESIGN), [Client setup](/CLIENTS).
-- The interactive OpenAPI reference of a running gateway is served at `/docs`.
-- Release notes: [CHANGELOG](https://github.com/dromara/five-api/blob/main/CHANGELOG.md).
+- **[Quickstart](quickstart.md)** — deploy, add a channel, set a price, open a tenant, make the first request in about five minutes.
+- **[API Reference](api.md)** — credentials, conventions, and every management and inference endpoint with curl examples.
+- **[Architecture](architecture.md)** — how a request is admitted, priced, routed and charged, and the invariants behind it.
+- **[Operations](operations.md)** — workers, secrets, upgrades, backups, settlement exceptions, model checks and incident handling.
+- **[Glossary](glossary.md)** — one term per concept, in English and Chinese.
+
+## Other resources
+
+- The interactive OpenAPI reference of a running gateway is served at `/docs`, and the raw schema at `/openapi.json`.
+- Detailed guides are in Chinese: [User guide](/USER_GUIDE), [Client setup](/CLIENTS), [Design](/DESIGN), [Benchmarks](/BENCHMARK), [Roadmap](/ROADMAP).
+- Release notes: [CHANGELOG](https://github.com/dromara/five-api/blob/main/CHANGELOG.md). Contributing: [CONTRIBUTING](https://github.com/dromara/five-api/blob/main/CONTRIBUTING.md).

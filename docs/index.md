@@ -12,6 +12,9 @@ hero:
       text: 客户端接入
       link: /CLIENTS
     - theme: alt
+      text: English docs
+      link: /en/
+    - theme: alt
       text: GitHub
       link: https://github.com/dromara/five-api
 features:

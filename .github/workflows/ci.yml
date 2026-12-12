@@ -83,6 +83,8 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
   docs:
+    # Pull requests only: pushing to main builds and deploys the same site in Docs.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -97,14 +99,14 @@ jobs:
       - run: npm ci
       # VitePress fails the build on any dead internal link.
       - run: npm run build
-      - name: Check external links
+      - name: Check links to this project
         uses: lycheeverse/lychee-action@v2
         with:
+          # Only links we control: a third-party page timing out is not our build's failure.
           args: >-
             --no-progress --max-retries 2 --timeout 20 --accept 200,201,204,301,302,403,429
             --exclude-path docs/node_modules
-            --exclude '^https?://(localhost|127\.0\.0\.1|example\.com|gateway\.example\.com)'
-            --exclude 'github.com/dromara/five-api/(blob|edit|tree)/'
+            --include '^https://(github\.com/dromara/five-api|dromara\.github\.io/five-api)'
             'docs/**/*.md' 'README.md' 'README.en.md'
           fail: true
   image:

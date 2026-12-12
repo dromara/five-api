@@ -1,13 +1,14 @@
 # Changelog
 
-版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。打 `v*` tag 后，GitHub Actions 会把对应段落发成 Release，并推送镜像到 `ghcr.io/timmy1688/five-api`。
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。打 `v*` tag 后，GitHub Actions 会把对应段落发成 Release，并推送镜像到 `ghcr.io/dromara/five-api`。
 
-## [未发布]
+## [0.9.0]
 
 ### 新增
 
 - **租户可查看并导出自己的请求日志**（元数据，跨 Key）：API Key 页新增「请求日志」标签页，可按 Key、模型、结果、时间、请求号筛选，Key 行有「日志」快捷入口，可导出 CSV。新增 `GET /api/keys/logs`（`page`/`size` 或 `before_id` 游标）和 `GET /api/keys/logs.csv`（默认最近 7 天，最多 31 天或 10 万行，超出 422，流式输出，UTF-8 BOM、公式转义，每次写一条 `logs.export` 管理事件）。返回固定白名单字段，不含渠道、实际模型、上游状态与错误原文、成本明细、审计与扫描标记、IP；`/api/logs`、`/api/audit` 对租户仍是 404。平台管理员新增 `GET /api/logs.csv`。
 - **管理 API 支持平台管理员访问令牌**：`fmk_` 令牌是管理员账号的第二种登录方式，权限等同该账号，库里只存哈希，默认 90 天、最长 365 天，可撤销、可限 IP、每分钟 600 次，账号停用、改密、角色变化后立即失效；设置页新增「API 令牌」。`/api/users*`、`/api/audit/*`、`/api/logs/{id}/audit`、`/api/settings/metrics-token*`、`PUT /api/password`、`/api/tokens*` 只接受密码会话，令牌返回 403。令牌发起的写操作，管理事件 `detail.token_prefix` 带前缀。新增 `GET/POST /api/tokens`、`DELETE /api/tokens/{id}`。
+- **文档站与英文文档**：`docs/` 用 VitePress 组织成站点，托管在 GitHub Pages（`/five-api/`），有站内搜索、深色模式和代码复制；新增英文 Quickstart、API Reference、Architecture、Operations 和中英术语表，中文文档路径不变。CI 在 PR 上构建文档站，并只检查指向本仓库的链接；推送到 main 由 Docs 工作流构建并部署。仓库、镜像、Issue 等链接统一到 dromara。**注意**：GitHub Pages 需在仓库设置里把 Source 选为 GitHub Actions 后才会部署。
 - **迁移**：`request_logs` 新增 `(tenant_id, id)`、`(tenant_id, api_key_id, id)`、`(tenant_id, created_at)` 三个复合索引；新增表 `management_tokens`。降级会删除它们，令牌全部失效。
 
 ## [0.8.0] - 2026-11-28

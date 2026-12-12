@@ -98,10 +98,34 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Home', link: '/en/' },
+          { text: 'Quickstart', link: '/en/quickstart' },
+          { text: 'API', link: '/en/api' },
+          { text: 'Architecture', link: '/en/architecture' },
+          { text: 'Operations', link: '/en/operations' },
           { text: 'README', link: `${REPO}/blob/main/README.en.md` },
           { text: 'Changelog', link: `${REPO}/blob/main/CHANGELOG.md` },
         ],
-        sidebar: [{ text: 'English docs', items: [{ text: 'Overview', link: '/en/' }] }],
+        sidebar: [
+          { text: 'Start', items: [
+            { text: 'Overview', link: '/en/' },
+            { text: 'Quickstart', link: '/en/quickstart' },
+          ] },
+          { text: 'Reference', items: [
+            { text: 'API Reference', link: '/en/api' },
+            { text: 'Glossary', link: '/en/glossary' },
+          ] },
+          { text: 'Guides', items: [
+            { text: 'Architecture', link: '/en/architecture' },
+            { text: 'Operations', link: '/en/operations' },
+          ] },
+          { text: 'Chinese documentation', items: [
+            { text: 'User guide', link: '/USER_GUIDE' },
+            { text: 'Client setup', link: '/CLIENTS' },
+            { text: 'Design', link: '/DESIGN' },
+            { text: 'Benchmarks', link: '/BENCHMARK' },
+            { text: 'Roadmap', link: '/ROADMAP' },
+          ] },
+        ],
       },
     },
   },
