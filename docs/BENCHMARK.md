@@ -43,7 +43,7 @@
 - 这是 `fast` 模式的成绩。已移除的 `strict` 模式约 2.4 万次/分钟。
 - 三家和数据库挤在同一台机器上，结果只用于横向比较，不代表生产容量。
 
-原始数据：[compare-litellm-newapi.json](benchmarks/compare-litellm-newapi.json)。重跑方法：按上面的版本起好三家，new-api 用 [newapi_setup.py](benchmarks/compare/newapi_setup.py) 初始化；Five API 运行 `python -m scripts.benchmark --workers 8 --requests 20000`，另外两家在 `backend` 目录下运行 `PYTHONPATH=. python ../docs/benchmarks/compare/sustained.py <newapi|litellm> <网关地址> <Key 文件> 20000`。
+原始数据：[compare-litellm-newapi.json](https://github.com/dromara/five-api/blob/main/docs/benchmarks/compare-litellm-newapi.json)。重跑方法：按上面的版本起好三家，new-api 用 [newapi_setup.py](https://github.com/dromara/five-api/blob/main/docs/benchmarks/compare/newapi_setup.py) 初始化；Five API 运行 `python -m scripts.benchmark --workers 8 --requests 20000`，另外两家在 `backend` 目录下运行 `PYTHONPATH=. python ../docs/benchmarks/compare/sustained.py <newapi|litellm> <网关地址> <Key 文件> 20000`。
 
 以下为 0.4.0 的 `strict` 模式报告，该模式已移除，仅作历史记录。
 
