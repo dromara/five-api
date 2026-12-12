@@ -61,3 +61,7 @@ backend/migrations/**/*.py[cod]
 .mypy_cache/
 .ruff_cache/
 !backend/tests/data/
+
+# ── Docs site ──
+docs/.vitepress/dist/
+docs/.vitepress/cache/
