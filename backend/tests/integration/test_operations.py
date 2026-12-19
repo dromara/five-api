@@ -105,8 +105,9 @@ async def test_channel_pricing_upgrade_keeps_every_charge_and_drops_upstream_cos
     await insert_legacy("channels", name="discounted", provider="openai", base_url="https://x.example.com",
                         models='["half"]', model_mapping="{}", model_pricing='{"half": {"prompt": 1, "completion": 2}}',
                         cost_multiplier=Decimal("0.6"))
-    tenant = await Tenant.create(name="pricing-upgrade", quota_total=-1)
-    await insert_legacy("api_keys", name="k", key_hash="c" * 64, key_prefix="sk-k", tenant_id=tenant.id,
+    # Raw insert: the ORM model already has columns that later migrations add.
+    await insert_legacy("tenants", id=1, name="pricing-upgrade", quota_total=-1)
+    await insert_legacy("api_keys", name="k", key_hash="c" * 64, key_prefix="sk-k", tenant_id=1,
                         quota_total=-1, allowed_models="[]", allowed_ips="[]", is_enabled=1)
     await migrate()
     half = await ModelPrice.get(model="half")
