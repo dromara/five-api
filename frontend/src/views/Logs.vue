@@ -214,6 +214,11 @@
               {{ t('logs.priceSource') }}: {{ t(`logs.source_${detail.cost_detail.price_source}` as 'logs.source_global') }} · {{ detail.cost_detail.model }}
               <template v-if="detail.channel_name"> · {{ detail.channel_name }}</template>
               <template v-if="priceMultiplier !== 1"> · {{ t('logs.channelMultiplier', { x: priceMultiplier }) }}</template>
+              <template v-if="timeMultiplier !== 1"> · {{ t('logs.timeMultiplier', { x: timeMultiplier }) }}</template>
+              <template v-if="detail.cost_detail.tier"> · {{ t('logs.tierUsed', { tokens: detail.cost_detail.tier.toLocaleString() }) }}</template>
+            </p>
+            <p v-if="detail.cost_detail.unpriced?.length" class="error-hint">
+              {{ t('logs.unpricedBuckets', { list: detail.cost_detail.unpriced.join(', ') }) }}
             </p>
             <table class="breakdown">
               <tbody>
@@ -280,18 +285,24 @@ const drawerVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref<any>(null)
 const priceMultiplier = computed(() => Number(detail.value?.cost_detail?.multiplier ?? 1))
+const timeMultiplier = computed(() => Number(detail.value?.cost_detail?.time_multiplier ?? 1))
+const tokenMultiplier = computed(() => priceMultiplier.value * timeMultiplier.value)
 const costLines = computed(() => {
   const cd = detail.value?.cost_detail
   if (!cd) return []
   const units: Record<string, number> = { ...cd.tokens, request: cd.tokens.request_units }
   return ['input', 'cache_read', 'cache_write', 'output', 'request']
     .filter((key) => units[key] > 0 && key in cd.lines)
-    .map((key) => ({
-      key,
-      units: units[key].toLocaleString(),
-      price: (key === 'request' ? `$${cd.prices.request}` : `$${cd.prices[key]}/1M`) + (priceMultiplier.value !== 1 ? ` ×${priceMultiplier.value}` : ''),
-      amount: Number(cd.lines[key]),
-    }))
+    .map((key) => {
+      const rate = cd.prices[key]
+      const mult = key === 'request' ? priceMultiplier.value : tokenMultiplier.value
+      return {
+        key,
+        units: units[key].toLocaleString(),
+        price: (key === 'request' ? `$${rate}` : `$${rate}/1M`) + (mult !== 1 ? ` ×${mult}` : ''),
+        amount: Number(cd.lines[key]),
+      }
+    })
 })
 const auditVisible = ref(false)
 const auditLoading = ref(false)

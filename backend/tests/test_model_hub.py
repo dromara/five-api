@@ -100,14 +100,6 @@ async def test_scoped_settings_update_does_not_overwrite_other_groups(client, ad
     assert result.json()["sticky_session_ttl"] == 1200 and result.json()["routing_strategy"] == "latency"
 
 
-async def test_bulk_price_import_never_overwrites_user_prices(client, admin_token):
-    row = await ModelPrice.create(model="gpt-4o", prompt_price=99, is_active=False)
-    headers = auth_header(admin_token)
-    for query in ("", "?overwrite=true"):
-        result = await client.post("/api/model-prices/sync-defaults" + query, headers=headers)
-        assert result.status_code == 200 and result.json()["updated"] == 0
-    await row.refresh_from_db()
-    assert row.prompt_price == 99 and not row.is_active
 
 
 async def probe_channel(provider="openai", model="gpt-4o"):

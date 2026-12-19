@@ -33,7 +33,7 @@ FastAPI、Tortoise ORM、MySQL 8、Redis 7；Vue 3、Element Plus。开发使用
 
 事务锁顺序统一为 Tenant → APIKey → Settlement。同一笔的 Key、租户扣费、请求日志和 usage_daily 必须同时提交。结算失败不能让已完成的上游调用重放；未知结果继续占用供核对。滚动限额的 Redis team 前缀保留用于继承旧数据。
 
-客户价按实际服务渠道计算：渠道 price_overrides 有该模型时用固定价，否则 ModelPrice（或参考目录）× 渠道 price_multiplier；ModelPrice 停用时即使有固定价也拒绝。Key channel_ids 非空时只在其中选路和故障切换，结果未知时按候选中最贵的报价占用。不记录上游成本。报价缺失不静默记 0，显式零价有效。缓存读、缓存写、输入、输出分别计量；Anthropic input_tokens 不含缓存，要先补齐为 OpenAI prompt_tokens 口径。
+客户价按实际服务渠道计算：渠道 price_overrides 有该模型时用固定价，否则 ModelPrice × 渠道 price_multiplier（没有内置参考目录，未配售价即拒绝）；ModelPrice 停用时即使有固定价也拒绝。Key channel_ids 非空时只在其中选路和故障切换，结果未知时按候选中最贵的报价占用。不记录上游成本。报价缺失不静默记 0，显式零价有效。缓存读、缓存写、输入、输出分别计量；Anthropic input_tokens 不含缓存，要先补齐为 OpenAI prompt_tokens 口径。
 
 一个渠道可以同时带两个协议地址（`provider`/`base_url` 是它自己的协议，`other_base_url` 是同一个上游账号在另一种协议上的地址）：Key、模型、价格、优先级和健康共用，路由按请求的协议用对应的地址，仍是原生透传，不做协议互转。故障只在同一个模型的渠道之间切换，不换模型（已移除模型回退链：请求哪个模型就用哪个、按哪个计费）。流式仅首包前切换；清理须保留 anyio shield，正确处理取消。显式 0 用量与缺失用量分开记录，缺失字段估算并标明 usage_source。
 

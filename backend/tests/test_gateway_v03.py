@@ -101,6 +101,7 @@ async def test_stream_without_usage_bills_forwarded_text(client):
 
 async def test_responses_non_stream_and_stream_usage(client):
     await _env()
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("1"), completion_price=Decimal("2"))
     payload = {
         "id": "resp_1", "object": "response", "output": [],
         "usage": {"input_tokens": 12, "output_tokens": 7, "input_tokens_details": {"cached_tokens": 2}},
@@ -270,6 +271,7 @@ async def test_team_crud_and_stats(client):
 
 async def test_usage_daily_tracks_each_request(client):
     await _env()
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("1"), completion_price=Decimal("2"))
     payload = {"choices": [], "usage": {"prompt_tokens": 4, "completion_tokens": 6}}
     with patch("app.providers.base._shared_http_client", return_value=_http(response=_json(payload))):
         for _ in range(2):

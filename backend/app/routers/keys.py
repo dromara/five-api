@@ -82,8 +82,11 @@ async def validate_models(tenant: Tenant, data: dict):
 async def selectable_channels(tenant: Tenant) -> list[tuple[Channel, list[str]]]:
     """Enabled channels serving at least one model the tenant may use, with those models."""
     allowed = set(tenant.allowed_models or [])
+    allowed_channels = set(tenant.allowed_channel_ids or [])
     result = []
     for channel in await Channel.filter(is_enabled=True).order_by("id"):
+        if allowed_channels and channel.id not in allowed_channels:
+            continue
         models = [m for m in channel.models or [] if not allowed or m in allowed]
         if models:
             result.append((channel, models))
@@ -94,6 +97,11 @@ async def validate_channels(tenant: Tenant, data: dict):
     if not data.get("channel_ids"):
         return
     data["channel_ids"] = list(dict.fromkeys(data["channel_ids"]))
+    allowed_channels = set(tenant.allowed_channel_ids or [])
+    if allowed_channels:
+        beyond = [cid for cid in data["channel_ids"] if cid not in allowed_channels]
+        if beyond:
+            raise HTTPException(403, f"Channels exceed the tenant allowance: {beyond}")
     visible = {channel.id for channel, _ in await selectable_channels(tenant)}
     unavailable = [cid for cid in data["channel_ids"] if cid not in visible]
     if unavailable:
@@ -143,7 +151,10 @@ async def tenant_summary(actor: User = Depends(require_account)):
         raise HTTPException(400, "Use /api/tenants/{tenant_id}")
     from app.routers.tenants import tenant_response
     tenant = await Tenant.get(id=actor.tenant_id)
-    return await tenant_response(tenant)
+    data = (await tenant_response(tenant)).model_dump()
+    # Platform-only configuration: a tenant never sees its channel allowlist.
+    data.pop("allowed_channel_ids", None)
+    return data
 
 
 async def _price_tenant(actor: User, tenant_id: int | None) -> Tenant:

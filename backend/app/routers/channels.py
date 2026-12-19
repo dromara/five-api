@@ -131,6 +131,14 @@ async def delete_channel(channel_id: int, _: User = Depends(require_platform_adm
     ]
     if bound:
         raise HTTPException(409, f"Channel is selected by {len(bound)} API key(s): {', '.join(bound[:5])}")
+    from app.models import Tenant
+    tenant_names = [
+        name for name, ids in await Tenant.filter(is_system=False).values_list("name", "allowed_channel_ids")
+        if channel_id in (ids or [])
+    ]
+    if tenant_names:
+        raise HTTPException(
+            409, f"Channel is allowed for {len(tenant_names)} tenant(s): {', '.join(tenant_names[:5])}")
     deleted = await Channel.filter(id=channel_id).delete()
     clear_channel_cache()
     if not deleted:

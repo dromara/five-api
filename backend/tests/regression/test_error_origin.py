@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from app.models import APIKey, Channel, RequestLog, RequestLogAudit
+from app.models import APIKey, Channel, ModelPrice, RequestLog, RequestLogAudit
 from app.services.auth import create_access_token, hash_api_key
 from app.services.error_detail import describe_upstream_failure
 from app.services.settings_service import set_inference_audit_enabled
@@ -46,6 +46,7 @@ async def _key_and_channel(base_url: str):
         models=["gpt-4o"],
         max_retries=0,
     )
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("2.5"), completion_price=Decimal("10"))
     raw_key = "sk-originlog123456"
     await APIKey.create(tenant_id=(await create_test_tenant()).id,
         name="origin-key",

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from app.models import APIKey, Channel
+from app.models import APIKey, Channel, ModelPrice
 from app.services.auth import hash_api_key
 from app.services.channel_health import is_channel_healthy
 from app.services.key_pool import available_keys, retry_after_seconds
@@ -34,6 +34,7 @@ async def _env(keys: str):
         name="pool", provider="openai", base_url="https://api.openai.test",
         api_key=encrypt_secret(keys), models=["gpt-4o"], timeout=60,
     )
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("2.5"), completion_price=Decimal("10"))
     await APIKey.create(tenant_id=(await create_test_tenant()).id,
         name="pool-key", key_hash=hash_api_key(RAW_KEY), key_prefix=RAW_KEY[:8],
         quota_total=Decimal("-1"),

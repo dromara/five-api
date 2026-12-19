@@ -24,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { keysApi, type CallableModelPrice } from '@/api/keys'
 import { useI18n } from '@/i18n'

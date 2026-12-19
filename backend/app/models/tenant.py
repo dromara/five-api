@@ -17,6 +17,8 @@ class Tenant(Model):
     is_enabled = fields.BooleanField(default=True)
     is_system = fields.BooleanField(default=False)
     allowed_models = fields.JSONField(default=list)
+    # Platform-only upper bound on the channels this tenant's keys may be routed to; empty means no extra limit.
+    allowed_channel_ids = fields.JSONField(default=list)
     max_keys = fields.IntField(default=100)
     rpm_limit = fields.IntField(default=120)
     tpm_limit = fields.IntField(default=100000)

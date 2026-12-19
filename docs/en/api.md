@@ -275,8 +275,7 @@ Filters: `key_id`, `model`, `result=success|error`, `start`, `end`, `request_id`
 | `GET` | `/api/channels/health/status` | Health of every channel |
 | `GET` `POST` | `/api/model-prices` | List and create model prices |
 | `GET` `PUT` `DELETE` | `/api/model-prices/{id}` | One price |
-| `GET` | `/api/model-prices/defaults`, `/api/model-prices/unpriced` | Reference catalogue; models an enabled channel serves but nobody priced |
-| `POST` | `/api/model-prices/sync-defaults` | Fill missing prices from the reference catalogue |
+| `GET` | `/api/model-prices/unpriced` | Models an enabled channel serves but nobody priced |
 | `GET` `POST` | `/api/model-groups` | List and create customer-visible model groups |
 | `GET` `PUT` `DELETE` | `/api/model-groups/{id}` | One group |
 | `GET` `POST` | `/api/models` | Model catalogue with channels and probe summaries |

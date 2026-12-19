@@ -140,6 +140,7 @@ async def test_keyword_filter_stays_correct_under_concurrency(client):
         models=["gpt-4o"],
         max_retries=0,
     )
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("1"), completion_price=Decimal("1"))
     raw = "sk-load-filter"
     await APIKey.create(tenant_id=(await create_test_tenant()).id,
         name="load-filter",

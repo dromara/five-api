@@ -5,7 +5,7 @@ from tortoise.exceptions import IntegrityError
 from tortoise.expressions import F
 from tortoise.transactions import in_transaction
 
-from app.models import APIKey, ManagementEvent, Tenant, User
+from app.models import APIKey, Channel, ManagementEvent, Tenant, User
 from app.schemas.tenant import (
     TenantCreate, TenantCreated, TenantPasswordReset, TenantQuotaUpdate, TenantResponse, TenantUpdate,
 )
@@ -33,11 +33,22 @@ async def tenant_response(tenant: Tenant) -> TenantResponse:
         quota_reset_day=tenant.quota_reset_day, is_enabled=tenant.is_enabled,
         window_limits=limits, window_spend=spend,
         exhausted=used_up(tenant.quota_total, tenant.quota_used, occupied, limits, spend),
-        allowed_models=tenant.allowed_models, max_keys=tenant.max_keys,
+        allowed_models=tenant.allowed_models, allowed_channel_ids=tenant.allowed_channel_ids or [],
+        max_keys=tenant.max_keys,
         rpm_limit=tenant.rpm_limit, tpm_limit=tenant.tpm_limit, concurrent_limit=tenant.concurrent_limit,
         key_count=await APIKey.filter(tenant_id=tenant.id, is_revoked=False).count(),
         created_at=tenant.created_at, updated_at=tenant.updated_at,
     )
+
+
+async def _validate_channel_ids(ids: list[int]) -> list[int]:
+    unique = list(dict.fromkeys(ids))
+    if unique:
+        existing = set(await Channel.filter(id__in=unique).values_list("id", flat=True))
+        missing = [cid for cid in unique if cid not in existing]
+        if missing:
+            raise HTTPException(422, f"Channels not found: {missing}")
+    return unique
 
 
 async def find_tenant(tenant_id: int) -> Tenant:
@@ -67,6 +78,7 @@ async def create_tenant(body: TenantCreate, response: Response,
     try:
         async with in_transaction():
             fields = body.model_dump(exclude={"username", "password"})
+            fields["allowed_channel_ids"] = await _validate_channel_ids(fields.get("allowed_channel_ids") or [])
             fields["name"] = body.name or body.username
             tenant = await Tenant.create(**fields)
             account = await User.create(username=body.username, hashed_password=hash_password(password),
@@ -97,6 +109,8 @@ async def update_tenant(tenant_id: int, body: TenantUpdate,
             tenant = await Tenant.filter(id=tenant_id, is_system=False).select_for_update().first()
             if tenant is None:
                 raise HTTPException(404, "Tenant not found")
+            if "allowed_channel_ids" in data:
+                data["allowed_channel_ids"] = await _validate_channel_ids(data["allowed_channel_ids"])
             if data:
                 await Tenant.filter(id=tenant_id).update(**data)
                 await record_event(actor, "tenant.update", tenant_id, tenant_id, data)

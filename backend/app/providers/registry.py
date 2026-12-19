@@ -126,7 +126,7 @@ async def resolve_candidates(
 ) -> list[tuple[Channel, type[BaseProvider]]]:
     """返回支持该模型、且协议匹配的候选渠道。
 
-    channel_ids 非空时只在这些渠道里选，包括故障转移，不会落到 Key 未选择的渠道。
+    channel_ids 为列表时只在这些渠道里选（空列表表示没有可用渠道），包括故障转移；None 表示不限制。
 
     只在同一种线协议内做故障转移。跨协议转换会丢掉 thinking、tool_use 和 Beta
     字段，不作为备选；同时带两个协议地址的渠道，按请求的协议用对应的地址，仍是原生透传。
@@ -138,7 +138,7 @@ async def resolve_candidates(
     from app.services.settings_service import gateway_config
 
     channels = await enabled_channels()
-    if channel_ids:
+    if channel_ids is not None:
         channels = [ch for ch in channels if ch.id in channel_ids]
     candidates = [ch for ch in channels if model in (ch.models or [])]
     if preferred_protocol in OTHER_PROTOCOL:
@@ -160,7 +160,7 @@ async def resolve_candidates(
             detail={
                 "error": {
                     "message": (
-                        f"None of the channels selected for this API key serves model {model}" if channel_ids
+                        f"None of the channels selected for this API key serves model {model}" if channel_ids is not None
                         else f"No channel is available for model {model}; try again later or ask the platform administrator"
                     ),
                     "type": "api_error",
@@ -218,7 +218,7 @@ async def resolve_channel(model: str) -> tuple[Channel, BaseProvider]:
 
 async def list_available_models(channel_ids: list[int] | None = None) -> list[dict]:
     channels = await enabled_channels()
-    if channel_ids:
+    if channel_ids is not None:
         channels = [ch for ch in channels if ch.id in channel_ids]
     seen = set()
     models = []

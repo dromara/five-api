@@ -102,7 +102,9 @@
             <tbody>
               <tr v-for="row in selectedPrices" :key="row.key">
                 <td>{{ row.channel }}</td>
-                <td>{{ row.model }}<el-tag v-if="row.fixed" size="small" type="warning" effect="plain" class="fixed-tag">{{ t('models.fixedPrice') }}</el-tag></td>
+                <td>
+                  {{ row.model }}<el-tag v-if="row.fixed" size="small" type="warning" effect="plain" class="fixed-tag">{{ t('models.fixedPrice') }}</el-tag>
+                </td>
                 <td>{{ row.input }}</td>
                 <td>{{ row.output }}</td>
               </tr>

@@ -2,6 +2,29 @@
 
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。打 `v*` tag 后，GitHub Actions 会把对应段落发成 Release，并推送镜像到 `ghcr.io/dromara/five-api`。
 
+## [0.10.0]
+
+### 新增
+
+- **租户可用渠道白名单**（#13）：平台管理员在租户编辑表单里设置该租户的 Key 能路由到哪些渠道（`allowed_channel_ids`，空表示不限制）。路由和 `/v1/models` 只在「Key 绑定的渠道 ∩ 租户白名单」里选，故障切换也不越界；两者交集为空时没有可用渠道（不会退回不限制）。租户给 Key 选渠道只能在白名单内，越界返回 403，租户侧的 `GET /api/keys/summary` 不返回白名单。白名单里引用的渠道不能删除，返回 409 并列出租户名。`GET/POST/PUT /api/tenants` 新增 `allowed_channel_ids`，不存在的渠道 id 返回 422。
+- **长上下文档位与峰谷时段**（#14）：模型售价新增两项可选条件。
+  - 长上下文档位（`tiers`，`{mode: "jump", bands: [{above_tokens, input, output, cache_read, cache_write}]}`）：一笔请求的总输入（含缓存读写）超过某档阈值时，整笔按该档费率计价，档内留空的费率沿用基础价；阈值须为正整数且严格递增。
+  - 峰谷时段（`time_windows`，`[{start, end, multiplier}]`，UTC 分钟 0–1439，含首尾，不能相交）：倍率只乘 token 费率，不乘按次价格。时段按请求开始时刻定，写进报价快照，结算时不再变。
+  - 所有计价（报价快照、结算、结果未知时的预估占用）统一走 `price_calc`。预估占用按输入上限可能达到的最高档位取价。请求日志详情显示使用的档位、时段倍率，以及哪些桶没有单独定价、沿用了输入价。
+- **定价覆盖率**：`GET /api/model-prices/unpriced` 由列表改为 `{items, totals}`：`items` 每项新增 `missing`（缺什么）和最近 7 天落在未定价桶上的请求数、花费，`totals` 给出完整定价的模型占比和花费占比。模型售价页顶部和成本洞察新增覆盖率卡片，可一键为缺价模型添加价格。
+- **模型售价页**：加模型名搜索和启用/停用筛选（`GET /api/model-prices` 新增 `q`、`is_active`）；表格只在当前页有非零值时显示缓存写入、按次两列，有条件定价的用标签标出。编辑表单参考 new-api 重做：先选「按量计费 / 按次计费」，两者互斥（按量保存时按次价格置 0，按次保存时 token 价格置 0）；按量默认只显示输入、输出、缓存读取三项，并提示补全倍率和缓存倍率；缓存写入、长上下文档位、峰谷时段收在「高级设置」里，已有设置时自动展开。不再按模型名猜厂商来决定显示哪些字段。缓存写入留空即同输入价，时段用 HH:MM（UTC）下拉选择。
+
+### 变更
+
+- **不兼容：移除内置参考价目录**。没有配置售价（模型售价或渠道固定价）的模型现在一律返回 400 `model_not_priced`，不再按内置目录价收费；已经保存在数据库里的售价不受影响。同时移除 `GET /api/model-prices/defaults` 和 `POST /api/model-prices/sync-defaults`（「导入参考价」）。**升级前**请在模型售价页或覆盖率报告里确认每个在售模型都有售价，否则这些模型升级后会被拒绝。
+- `PUT /api/model-prices/{id}` 可以用 `"tiers": null`、`"time_windows": null` 清除条件定价；其他字段为 null 仍表示不修改。
+- 未定价桶只在请求实际用到该桶时才上报，未用到的桶沿用输入价不再算作缺价，减少误报。
+- Anthropic 响应里的服务端联网搜索次数（`server_tool_use.web_search_requests`）不再记入请求日志的成本明细（此前只记录、不计费）。
+
+### 迁移
+
+- 迁移 30：新增可空列 `model_prices.tiers`、`model_prices.time_windows`，新增列 `tenants.allowed_channel_ids`（JSON，非空，旧租户视为不限制）。降级会删除这三列，条件定价和租户渠道白名单随之丢失。
+
 ## [0.9.0]
 
 ### 新增

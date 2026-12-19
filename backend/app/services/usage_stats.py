@@ -87,7 +87,8 @@ async def record_daily_totals(entries: list[tuple[dict, datetime]]) -> None:
         group = (when.date().isoformat(), fields["api_key_id"], fields["model"][:64], fields["channel_id"] or 0)
         prompt, completion = fields["prompt_tokens"], fields["completion_tokens"]
         values = [1, 1 if fields["status_code"] >= 400 else 0, prompt, completion, prompt + completion,
-                  fields["cost"], fields["cached_tokens"], fields["cache_write_tokens"], fields["cache_savings"]]
+                  fields["cost"], fields["cached_tokens"], fields["cache_write_tokens"],
+                  fields["cache_savings"]]
         row = groups.get(group)
         if row is None:
             groups[group] = [fields["api_key_name"][:128], fields["tenant_id"] or 0,

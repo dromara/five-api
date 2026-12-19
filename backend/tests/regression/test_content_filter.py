@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.models import APIKey, Channel, RequestLog, Tenant, SecurityKeyword, User
+from app.models import APIKey, Channel, ModelPrice, RequestLog, Tenant, SecurityKeyword, User
 from app.services.auth import create_access_token, hash_api_key, hash_password
 from app.services.content_filter import ResponseScanner, match_secret, request_text
 from app.services.settings_service import (
@@ -75,6 +75,7 @@ async def _ready_key():
         models=["gpt-4o"],
         max_retries=0,
     )
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("2.5"), completion_price=Decimal("10"))
     raw_key = "sk-filterkey123456"
     await APIKey.create(tenant_id=(await create_test_tenant()).id,
         name="filter-key",

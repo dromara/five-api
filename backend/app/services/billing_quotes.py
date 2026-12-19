@@ -1,10 +1,11 @@
-"""Immutable per-request customer prices: model selling price x channel price multiplier."""
-from decimal import Decimal, ROUND_CEILING
+"""Immutable per-request customer prices: model selling price × channel price multiplier."""
+from decimal import Decimal
 
 from fastapi import HTTPException
 
 from app.models import ModelPrice
-from app.services.pricing import catalog_prices, DEFAULT_MODEL_PRICES, USD_STEP
+from app.services import price_calc
+from app.services.price_calc import time_multiplier
 
 PUBLIC_PRICE_FIELDS = {"input": "prompt", "output": "completion", "cache_read": "cached",
                        "cache_write": "cache_write", "request": "request"}
@@ -33,61 +34,68 @@ def channel_override(channel, names: list[str]) -> dict | None:
             prompt = raw.get("prompt", 0)
             return {
                 "input": str(prompt), "output": str(raw.get("completion", 0)),
-                "cache_read": str(raw.get("cached", 0)), "cache_write": str(raw.get("cache_write", prompt)),
+                "cache_read": str(raw.get("cached", 0)),
+                "cache_write": str(raw.get("cache_write", prompt)),
                 "request": str(raw.get("request", 0)),
             }
     return None
 
 
-def pick_quote(model: str, names: list[str], rows: dict[str, ModelPrice], channel=None) -> dict:
+def _quote_from_prices(model: str, source: str, prices: dict, multiplier: Decimal, *,
+                       tiers=None, time_windows=None, facts: dict | None = None) -> dict:
+    facts = facts or {}
+    utc_minute = facts.get("utc_minute")
+    return {
+        "model": model, "source": source, "prices": prices, "multiplier": str(multiplier),
+        "tiers": tiers,
+        "time_multiplier": str(time_multiplier(time_windows, utc_minute)),
+    }
+
+
+def pick_quote(model: str, names: list[str], rows: dict[str, ModelPrice], channel=None,
+               facts: dict | None = None) -> dict:
     """The alias wins over the upstream name, so a mapped name can be sold at its own price.
 
     A disabled model price refuses the request even when the channel fixes a price.
+    Only explicitly configured prices are used; there is no catalog fallback.
     """
     requested = names[0] if names else model
     row = next((rows[name] for name in names if name in rows), None)
     if row is not None and not row.is_active:
         raise _not_priced(f"Model {requested} is not on sale; ask the platform administrator to enable its price")
     override = channel_override(channel, names)
+    multiplier = Decimal(str(channel.price_multiplier)) if channel is not None else Decimal(1)
     if override is not None:
-        return {"model": model, "source": "channel", "prices": override, "multiplier": "1"}
+        return _quote_from_prices(model, "channel", override, Decimal(1))
     if row is not None:
-        source, prices = "global", {
+        prices = {
             "input": str(row.prompt_price), "output": str(row.completion_price),
             "cache_read": str(row.cached_price), "cache_write": str(row.cache_write_price),
             "request": str(row.request_price),
         }
-    else:
-        catalog = next((name for name in names if name in DEFAULT_MODEL_PRICES), None)
-        if catalog is None:
-            raise _not_priced(f"Model {requested} has no selling price; ask the platform administrator to set one")
-        raw = catalog_prices(catalog)
-        source, prices = "catalog", {
-            "input": str(raw["prompt"]), "output": str(raw["completion"]),
-            "cache_read": str(raw["cached"]), "cache_write": str(raw["cache_write"]),
-            "request": str(raw["request"]),
-        }
-    multiplier = Decimal(str(channel.price_multiplier)) if channel is not None else Decimal(1)
-    return {"model": model, "source": source, "prices": prices, "multiplier": str(multiplier)}
+        return _quote_from_prices(
+            model, "global", prices, multiplier, tiers=row.tiers,
+            time_windows=row.time_windows, facts=facts)
+    raise _not_priced(f"Model {requested} has no selling price; ask the platform administrator to set one")
 
 
-async def selling_quote(model: str, alias: str = "", channel=None) -> dict:
+async def selling_quote(model: str, alias: str = "", channel=None, facts: dict | None = None) -> dict:
     """Customer price for an upstream model reached through a public alias on one channel."""
     names = quote_names(model, alias)
-    return pick_quote(model, names, await price_rows(names), channel)
+    return pick_quote(model, names, await price_rows(names), channel, facts=facts)
 
 
 def effective_prices(quote: dict) -> dict[str, float]:
     factor = Decimal(quote.get("multiplier", "1"))
-    return {PUBLIC_PRICE_FIELDS[field]: float(Decimal(value) * factor) for field, value in quote["prices"].items()}
+    return {PUBLIC_PRICE_FIELDS[field]: float(Decimal(value) * factor)
+            for field, value in quote["prices"].items() if field in PUBLIC_PRICE_FIELDS and value is not None}
 
 
 async def public_selling_prices(routes: dict[str, list[tuple]]) -> dict[str, dict]:
     """What a customer is billed per model on each channel, USD per 1M tokens or per request.
 
     routes maps each public model name to (channel, upstream model) pairs. A model with any
-    unpriced route is left out because requests for it are refused. Top-level fields show the
-    highest price across channels; `channels` lists each channel's own price.
+    unpriced route is left out because requests for it are refused.
     """
     rows = await price_rows({name for model, pairs in routes.items() for name in (model, *(a for _, a in pairs))})
     result = {}
@@ -95,7 +103,8 @@ async def public_selling_prices(routes: dict[str, list[tuple]]) -> dict[str, dic
         channels = []
         try:
             for channel, actual in pairs:
-                prices = effective_prices(pick_quote(actual, quote_names(actual, model), rows, channel))
+                quote = pick_quote(actual, quote_names(actual, model), rows, channel)
+                prices = effective_prices(quote)
                 channels.append({"channel_id": channel.id, "channel_name": channel.name, **prices})
         except HTTPException:
             continue
@@ -110,9 +119,9 @@ async def public_selling_prices(routes: dict[str, list[tuple]]) -> dict[str, dic
     return result
 
 
-async def snapshot_quotes(model: str, candidates: list | None) -> dict:
+async def snapshot_quotes(model: str, candidates: list | None, facts: dict | None = None) -> dict:
     if not candidates:
-        return {"default": {"selling": await selling_quote(model)}}
+        return {"default": {"selling": await selling_quote(model, facts=facts)}}
     rows_by_names: dict[tuple[str, ...], dict] = {}
     snapshots = {}
     for channel, _provider_cls in candidates:
@@ -121,35 +130,38 @@ async def snapshot_quotes(model: str, candidates: list | None) -> dict:
         if names not in rows_by_names:
             rows_by_names[names] = await price_rows(names)
         snapshots[f"{channel.id}:{actual}"] = {
-            "selling": pick_quote(actual, list(names), rows_by_names[names], channel),
+            "selling": pick_quote(actual, list(names), rows_by_names[names], channel, facts=facts),
         }
     return snapshots
 
 
 def estimate_quotes(quotes: dict, input_tokens: int, output_tokens: int, request_units: int) -> Decimal:
-    values = []
-    for snapshot in quotes.values():
-        prices = {key: Decimal(value) for key, value in snapshot["selling"]["prices"].items()}
-        cost = (Decimal(input_tokens) * max(prices["input"], prices["cache_write"], prices["cache_read"]) +
-                Decimal(output_tokens) * prices["output"]) / 1_000_000
-        values.append((cost + Decimal(request_units) * prices["request"]) * Decimal(snapshot["selling"].get("multiplier", "1")))
-    return max(values, default=Decimal(0)).quantize(USD_STEP, rounding=ROUND_CEILING)
+    values = [
+        price_calc.estimate_cost(snapshot["selling"], input_tokens, output_tokens, request_units)
+        for snapshot in quotes.values()
+    ]
+    return max(values, default=Decimal(0))
 
 
-def quote_cost(quote: dict, prompt: int, output: int, cache_read: int, cache_write: int, request_units: int) -> dict:
+def quote_cost(quote: dict, prompt: int, output: int, cache_read: int, cache_write: int,
+               request_units: int) -> dict:
     if min(prompt, output, cache_read, cache_write, request_units) < 0:
         raise ValueError("Invalid upstream token usage")
-    prices = {key: Decimal(value) for key, value in quote["prices"].items()}
     fresh = max(prompt - cache_read - cache_write, 0)
-    counts = {"input": fresh, "output": output, "cache_read": cache_read, "cache_write": cache_write}
+    usage = {
+        "input": fresh, "output": output, "cache_read": cache_read,
+        "cache_write": cache_write, "request_units": request_units,
+    }
+    result = price_calc.compute_lines(quote, usage)
     multiplier = Decimal(quote.get("multiplier", "1"))
-    lines = {key: Decimal(value) * prices[key] * multiplier / 1_000_000 for key, value in counts.items()}
-    lines["request"] = Decimal(request_units) * prices["request"] * multiplier
-    savings = (Decimal(cache_read) * (prices["input"] - prices["cache_read"]) -
-               Decimal(cache_write) * (prices["cache_write"] - prices["input"])) * multiplier / 1_000_000
-    return {"cost": sum(lines.values(), Decimal(0)).quantize(USD_STEP),
-            "cache_savings": savings.quantize(USD_STEP),
-            "detail": {"model": quote["model"], "price_source": quote["source"], "prices": quote["prices"],
-                       "tokens": {**counts, "request_units": request_units},
-                       "lines": {key: str(value.quantize(USD_STEP)) for key, value in lines.items()},
-                       "multiplier": str(multiplier)}}
+    detail = {
+        "model": quote["model"], "price_source": quote["source"], "prices": quote["prices"],
+        "tokens": {"input": fresh, "output": output, "cache_read": cache_read,
+                   "cache_write": cache_write, "request_units": request_units},
+        "lines": {key: str(value.quantize(price_calc.USD_STEP)) for key, value in result["lines"].items()},
+        "multiplier": str(multiplier),
+        "tier": result["tier"],
+        "time_multiplier": quote.get("time_multiplier", "1"),
+        "unpriced": result["unpriced"],
+    }
+    return {"cost": result["cost"], "cache_savings": result["cache_savings"], "detail": detail}

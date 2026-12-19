@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from app.models import APIKey, Channel, RequestLog
+from app.models import APIKey, Channel, ModelPrice, RequestLog
 from app.providers.registry import resolve_candidates
 from app.services.auth import hash_api_key
 from tests.conftest import auth_header
@@ -134,6 +134,7 @@ async def test_failover_stays_on_openai_channels(client):
         priority=50,
         max_retries=0,
     )
+    await ModelPrice.create(model="gpt-4o", prompt_price=Decimal("2.5"), completion_price=Decimal("10"))
     raw = await _key("sk-regression-failover")
     calls = []
 

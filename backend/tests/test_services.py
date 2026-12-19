@@ -20,7 +20,7 @@ from app.services.logging_service import cleanup_old_logs
 from fastapi import HTTPException
 
 from app.services.billing_quotes import quote_cost, selling_quote
-from app.services.pricing import BLOB_TOKENS, catalog_prices, estimate_request_tokens
+from app.services.pricing import BLOB_TOKENS, estimate_request_tokens
 from app.services.settings_service import set_gateway_config
 from app.services.sticky_session import make_session_key
 from app.services.proxy import extract_openai_usage
@@ -289,14 +289,6 @@ async def test_inactive_price_refuses_even_with_channel_price():
         with pytest.raises(HTTPException) as refused:
             await calculate_cost("inactive-price", 1000, 500, target)
         assert refused.value.status_code == 400
-
-
-async def test_catalog_write_price_matches_vendor_rule():
-    claude = catalog_prices("claude-sonnet-4-6")
-    assert claude["cache_write"] == claude["prompt"] * 1.25
-    for model in ("deepseek-v4-flash", "gpt-4o", "gpt-5.6"):
-        prices = catalog_prices(model)
-        assert prices["cache_write"] == prices["prompt"]
 
 
 async def test_anthropic_usage_is_billed_on_openai_token_basis():

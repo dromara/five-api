@@ -63,6 +63,28 @@
     <el-card shadow="never" class="block">
       <template #header>
         <div class="card-head">
+          <span class="card-title">{{ t('insights.coverage') }}</span>
+          <el-button v-if="coverage?.items.length" link type="primary" @click="router.push('/model-prices')">{{ t('insights.coverageOpen') }}</el-button>
+        </div>
+      </template>
+      <template v-if="coverage">
+        <p v-if="!coverage.items.length" class="coverage-ok">{{ t('insights.coverageAllPriced') }}</p>
+        <template v-else>
+          <p class="coverage-line">{{ t('insights.coverageComplete', { complete: coverage.totals.models_complete, total: coverage.totals.models_total, pct: pct(coverage.totals.complete_ratio) }) }}</p>
+          <p class="coverage-line">{{ t('insights.coverageSpend', { pct: pct(coverage.totals.spend_complete_ratio) }) }}</p>
+          <p class="coverage-line">{{ t('insights.coverageUnpriced', { n: coverage.items.length, requests: coverage.items.reduce((sum, item) => sum + item.unpriced_requests_7d, 0) }) }}</p>
+          <div class="coverage-tags">
+            <el-tag v-for="item in coverage.items.slice(0, 12)" :key="item.model" size="small" type="warning" effect="plain">
+              {{ item.model }} · {{ item.missing.map(bucket => bucketLabel(bucket)).join(', ') }}
+            </el-tag>
+          </div>
+        </template>
+      </template>
+    </el-card>
+
+    <el-card shadow="never" class="block">
+      <template #header>
+        <div class="card-head">
           <div>
             <span class="card-title">{{ t('insights.sessions') }}</span>
             <span class="card-sub">{{ t('insights.sessionsHint') }}</span>
@@ -133,6 +155,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -141,12 +164,14 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
 import { insightsApi, type CacheStats, type SessionRow } from '@/api/insights'
+import { modelPricesApi, type UnpricedReport } from '@/api/model_prices'
 import { useI18n } from '@/i18n'
 import { useChartTheme } from '@/utils/chartTheme'
 
 use([CanvasRenderer, BarChart, LineChart, GridComponent, LegendComponent, TooltipComponent])
 
 const { t } = useI18n()
+const router = useRouter()
 const { themed } = useChartTheme()
 const days = ref(7)
 const sort = ref('cost')
@@ -158,6 +183,12 @@ const drawerOpen = ref(false)
 const detailLoading = ref(false)
 const current = ref<SessionRow | null>(null)
 const detail = ref<any[]>([])
+const coverage = ref<UnpricedReport | null>(null)
+
+function bucketLabel(bucket: string) {
+  if (bucket === 'price') return t('prices.missing_price')
+  return bucket
+}
 
 const pct = (rate: number) => Math.round(rate * 1000) / 10
 const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value).toFixed(4)}`
@@ -209,7 +240,10 @@ async function loadSessions() {
 async function load() {
   loading.value = true
   try {
-    const [stats] = await Promise.all([insightsApi.cache(days.value), loadSessions()])
+    const [stats, report] = await Promise.all([
+      insightsApi.cache(days.value), loadSessions(),
+      modelPricesApi.unpriced().then((value) => { coverage.value = value }).catch(() => { /* coverage card stays hidden */ }),
+    ])
     cache.value = stats
   } catch {
     ElMessage.error(t('insights.loadFailed'))
@@ -235,6 +269,24 @@ onMounted(load)
 </script>
 
 <style scoped>
+.coverage-line {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.coverage-ok {
+  margin: 0;
+  color: #10b981;
+  font-size: 13px;
+}
+
+.coverage-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 .stat-card,
 .block {
   margin-bottom: 12px;

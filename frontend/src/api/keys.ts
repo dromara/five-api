@@ -74,6 +74,7 @@ export interface TenantLog {
   completion_tokens: number
   total_tokens: number
   cached_tokens: number
+  cache_write_tokens?: number
   cost: number
   usage_source: string
   error_origin: string

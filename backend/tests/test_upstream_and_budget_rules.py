@@ -137,6 +137,7 @@ async def test_me_shows_billed_prices_and_tenant_quota(client):
     await _channel("me", "sk-a", models=("gpt-4o", "gpt-5.6", "unpriced-model"),
                    model_mapping={"gpt-4o": "gpt-4o-2026"}, price_multiplier=Decimal("1.5"))
     await ModelPrice.create(model="gpt-4o-2026", prompt_price=Decimal("2"), completion_price=Decimal("8"))
+    await ModelPrice.create(model="gpt-5.6", prompt_price=Decimal("5"), completion_price=Decimal("20"))
     tenant = await Tenant.create(name="me-tenant", quota_total=Decimal("20"), quota_used=Decimal("15"))
     key = await _key(tenant, quota_total=Decimal("10"), quota_used=Decimal("1"))
     await Settlement.create(request_id="held", tenant_id=tenant.id, api_key_id=key.id,

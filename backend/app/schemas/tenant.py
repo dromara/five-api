@@ -22,6 +22,7 @@ class TenantCreate(UserCreate, TenantLimits):
     description: str = Field("", max_length=256)
     quota_total: Decimal = Field(Decimal("0"), ge=0, max_digits=16, decimal_places=6)
     allowed_models: list[str] = Field(default_factory=list)
+    allowed_channel_ids: list[int] = Field(default_factory=list, max_length=1000)
     max_keys: int = Field(100, ge=1, le=1000)
     rpm_limit: int = Field(120, ge=-1, le=1_000_000)
     tpm_limit: int = Field(100000, ge=-1, le=100_000_000)
@@ -33,6 +34,7 @@ class TenantUpdate(TenantLimits):
     description: str | None = Field(None, max_length=256)
     is_enabled: bool | None = None
     allowed_models: list[str] | None = None
+    allowed_channel_ids: list[int] | None = Field(None, max_length=1000)
     max_keys: int | None = Field(None, ge=1, le=1000)
     rpm_limit: int | None = Field(None, ge=-1, le=1_000_000)
     tpm_limit: int | None = Field(None, ge=-1, le=100_000_000)
@@ -65,6 +67,7 @@ class TenantResponse(BaseModel):
     exhausted: list[str] = Field(default_factory=list)
     is_enabled: bool
     allowed_models: list[str]
+    allowed_channel_ids: list[int] = Field(default_factory=list)
     max_keys: int
     rpm_limit: int
     tpm_limit: int

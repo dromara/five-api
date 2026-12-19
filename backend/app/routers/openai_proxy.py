@@ -26,7 +26,7 @@ from app.services.proxy import (
     stream_with_failover,
 )
 from app.services.error_detail import client_message, upstream_json_error
-from app.services.routing import plan_route
+from app.services.routing import effective_channel_ids, plan_route
 from app.services.video_jobs import find_video, forget_video, remember_video, upstream_key_for
 from app.utils.ip_check import get_client_ip
 from app.services.unbilled_limits import guard_unbilled
@@ -312,7 +312,8 @@ async def responses(request: Request, api_key: APIKey = Depends(verify_api_key))
 
     async def _send_fn(provider, channel):
         result = await provider.send_request(body, endpoint)
-        return result, extract_responses_usage(result)
+        usage = extract_responses_usage(result)
+        return result, usage
 
     async def _stream_fn(provider, channel):
         async with aclosing(provider.send_event_stream(body, endpoint)) as events:
@@ -320,7 +321,8 @@ async def responses(request: Request, api_key: APIKey = Depends(verify_api_key))
                 usage = {}
                 data = _sse_data(event)
                 if data and data.get("type") in {"response.completed", "response.incomplete", "response.failed"}:
-                    usage = extract_responses_usage(data.get("response") or {})
+                    response_data = data.get("response") or {}
+                    usage = extract_responses_usage(response_data)
                 yield event, usage
 
     return await _proxy(
@@ -543,7 +545,7 @@ async def rerank(request: Request, api_key: APIKey = Depends(verify_api_key)):
 
 @router.get("/v1/models")
 async def list_models(api_key: APIKey = Depends(verify_api_key)):
-    models = await list_available_models(api_key.channel_ids or None)
+    models = await list_available_models(await effective_channel_ids(api_key))
     effective_models = await get_effective_allowed_models(api_key)
     if effective_models is not None:
         allowed_set = set(effective_models)
@@ -560,9 +562,10 @@ async def get_key_info(api_key: APIKey = Depends(verify_api_key)):
     limited = [value for value in (key_remaining, tenant_remaining) if value != -1]
 
     allowed = await get_effective_allowed_models(api_key)
+    allowed_channels = await effective_channel_ids(api_key)
     routes: dict[str, list[tuple]] = {}
     for channel in await enabled_channels():
-        if api_key.channel_ids and channel.id not in api_key.channel_ids:
+        if allowed_channels is not None and channel.id not in allowed_channels:
             continue
         for model in channel.models or []:
             if allowed is None or model in allowed:

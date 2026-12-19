@@ -145,7 +145,9 @@ async def begin_request_budget(api_key: APIKey, request_id: str, body: dict | No
             window = await exceeded_window("team" if scope == "tenant" else scope, owner.id, limits, Decimal(0))
             if window:
                 raise await exhausted(api_key, tenant.name, f"{scope}_window", window)
-        lease.quotes = await snapshot_quotes(str((body or {}).get("model") or ""), candidates)
+        now = datetime.now(timezone.utc)
+        facts = {"utc_minute": now.hour * 60 + now.minute}
+        lease.quotes = await snapshot_quotes(str((body or {}).get("model") or ""), candidates, facts=facts)
         lease.estimate = estimate_quotes(lease.quotes, input_tokens, output_tokens, request_units)
         tokens = input_tokens + output_tokens
         lease.estimated_tokens = tokens

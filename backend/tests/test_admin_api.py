@@ -387,51 +387,6 @@ async def test_model_price_crud(client):
     assert resp.status_code == 200
 
 
-async def test_model_price_sync_preserves_all_existing_prices(client):
-    admin = await create_admin("mpsync", "pw")
-    token = create_access_token({"sub": str(admin.id)})
-    h = auth_header(token)
-
-    builtin = await ModelPrice.create(
-        model="gpt-5-nano",
-        prompt_price=999,
-        completion_price=999,
-        is_active=False,
-    )
-    custom = await ModelPrice.create(
-        model="local-vllm-model",
-        prompt_price=0.25,
-        completion_price=0.5,
-    )
-
-    # Safe default only imports missing rows.
-    resp = await client.post("/api/model-prices/sync-defaults", headers=h)
-    assert resp.status_code == 200
-    assert resp.json()["updated"] == 0
-    await builtin.refresh_from_db()
-    assert builtin.prompt_price == Decimal("999")
-
-    # Even legacy overwrite=true calls only fill missing prices.
-    resp = await client.post(
-        "/api/model-prices/sync-defaults?overwrite=true", headers=h
-    )
-    data = resp.json()
-    assert resp.status_code == 200
-    assert data["catalog_version"] == "2026-10-18.2"
-    assert data["updated"] == 0
-    assert data["total"] >= 70
-
-    await builtin.refresh_from_db()
-    await custom.refresh_from_db()
-    assert builtin.prompt_price == Decimal("999")
-    assert builtin.completion_price == Decimal("999")
-    assert builtin.cache_write_price == Decimal("0")
-    assert builtin.is_active is False
-    claude = await ModelPrice.get(model="claude-sonnet-4-6")
-    assert claude.cache_write_price == Decimal("3.75")
-    assert custom.prompt_price == Decimal("0.25")
-
-
 async def test_models_show_channel_specific_price_variants(client):
     admin = await create_admin("modelprices", "pw")
     token = create_access_token({"sub": str(admin.id)})

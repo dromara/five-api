@@ -49,6 +49,12 @@
           </el-select>
           <div>{{ t('tenants.modelsHint') }}</div>
         </el-form-item>
+        <el-form-item :label="t('tenants.allowedChannels')">
+          <el-select v-model="form.allowed_channel_ids" multiple filterable style="width: 100%">
+            <el-option v-for="channel in channels" :key="channel.id" :label="channel.name" :value="channel.id" />
+          </el-select>
+          <div>{{ t('tenants.channelsHint') }}</div>
+        </el-form-item>
         <el-form-item :label="t('tenants.maxKeys')"><el-input-number v-model="form.max_keys" :min="1" :max="1000" /></el-form-item>
         <el-divider>{{ t('tenants.sharedLimits') }}</el-divider>
         <el-form-item :label="t('keys.rpmLabel')"><el-input-number v-model="form.rpm_limit" :min="-1" :max="1000000" /></el-form-item>
@@ -108,10 +114,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import TemporaryPasswordDialog from '@/components/TemporaryPasswordDialog.vue'
 import { tenantsApi } from '@/api/tenants'
 import { modelsApi } from '@/api/models'
+import { channelsApi } from '@/api/channels'
 import { useI18n } from '@/i18n'
 import { operationId as newOperationId } from '@/utils/operation_id'
 const { t } = useI18n()
-const tenants = ref<any[]>([]), models = ref<string[]>([])
+const tenants = ref<any[]>([]), models = ref<string[]>([]), channels = ref<{ id: number, name: string }[]>([])
 const total = ref(0), page = ref(1), loading = ref(false), saving = ref(false), editingId = ref<number | null>(null)
 const dialog = ref(false), quotaDialog = ref(false)
 const selectedId = ref(0), reason = ref(''), operationId = ref('')
@@ -134,7 +141,7 @@ const quotaUnchanged = computed(() => quotaAfter.value === quotaBase.value.total
 const issued = ref({ open: false, title: '', username: '', password: '', hint: '' })
 // The username is also the tenant name; the server fills it in.
 const defaults = () => ({ description: '', username: '', quota_total: 0,
-  allowed_models: [] as string[], max_keys: 100, rpm_limit: 120, tpm_limit: 100000, concurrent_limit: 10 })
+  allowed_models: [] as string[], allowed_channel_ids: [] as number[], max_keys: 100, rpm_limit: 120, tpm_limit: 100000, concurrent_limit: 10 })
 const form = ref(defaults())
 const limit = (value: number) => value === -1 ? t('common.unlimited') : value
 const money = (value: any) => Number(value) === -1 ? t('common.unlimited') : '$' + Number(value || 0).toFixed(6)
@@ -145,12 +152,13 @@ async function load() {
   catch (e) { failure(e) } finally { loading.value = false }
 }
 function openCreate() { editingId.value = null; form.value = defaults(); dialog.value = true }
-function edit(row: any) { editingId.value = row.id; form.value = { ...defaults(), ...row, allowed_models: [...row.allowed_models] }; dialog.value = true }
+function edit(row: any) { editingId.value = row.id; form.value = { ...defaults(), ...row, allowed_models: [...row.allowed_models], allowed_channel_ids: [...(row.allowed_channel_ids || [])] }; dialog.value = true }
 async function save() {
   saving.value = true
   try {
     if (editingId.value) await tenantsApi.update(editingId.value, { description: form.value.description,
-      allowed_models: form.value.allowed_models, max_keys: form.value.max_keys,
+      allowed_models: form.value.allowed_models, allowed_channel_ids: form.value.allowed_channel_ids,
+      max_keys: form.value.max_keys,
       rpm_limit: form.value.rpm_limit, tpm_limit: form.value.tpm_limit, concurrent_limit: form.value.concurrent_limit })
     else {
       const created = await tenantsApi.create(form.value)
@@ -204,6 +212,15 @@ async function resetPassword(row: any) {
 onMounted(async () => {
   await load()
   try { models.value = (await modelsApi.list()).items.map((m: any) => m.model) } catch { /* form accepts model names */ }
+  try {
+    const all: { id: number; name: string }[] = []
+    for (let page = 1; ; page++) {
+      const res = await channelsApi.list(page, 100)
+      all.push(...res.items.map((c: any) => ({ id: c.id, name: c.name })))
+      if (all.length >= res.total || !res.items.length) break
+    }
+    channels.value = all
+  } catch { /* edit still keeps saved ids */ }
 })
 </script>
 

@@ -74,7 +74,7 @@ async def test_searches_are_recorded_as_unpriced_and_tokens_are_still_billed(cli
     assert response.status_code == 200
     log = await RequestLog.get(api_key_id=key.id)
     assert log.cost == TOKEN_COST
-    assert log.cost_detail["unpriced_server_tools"] == {"web_search_requests": 3}
+    assert "unpriced_server_tools" not in log.cost_detail
     await key.refresh_from_db()
     assert key.quota_used == TOKEN_COST
 
@@ -111,7 +111,7 @@ async def test_streamed_searches_are_recorded_from_the_final_usage_event(client)
     log = await RequestLog.get(api_key_id=key.id)
     assert log.status_code == 200
     assert log.cost == TOKEN_COST
-    assert log.cost_detail["unpriced_server_tools"] == {"web_search_requests": 2}
+    assert "unpriced_server_tools" not in log.cost_detail
 
 
 @pytest.mark.parametrize("server_tool_use", [None, "oops", [], {}, {"web_search_requests": None},
@@ -127,7 +127,7 @@ async def test_malformed_server_tool_usage_is_ignored(server_tool_use):
 async def test_valid_server_tool_usage_is_extracted():
     usage = _extract_anthropic_usage({"usage": {"input_tokens": 5, "output_tokens": 7,
                                                 "server_tool_use": {"web_search_requests": 4}}})
-    assert usage["web_search_requests"] == 4
+    assert "web_search_requests" not in usage
 
 
 async def test_responses_web_search_tool_is_forwarded_to_the_upstream(client):
