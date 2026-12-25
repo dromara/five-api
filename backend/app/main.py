@@ -103,7 +103,7 @@ def resolve_frontend_file(static_dir: Path, full_path: str) -> Path | None:
     """
     normalized = full_path.lstrip("/")
     if (
-        normalized in {"metrics", "healthz"}
+        normalized in {"metrics", "healthz", "livez", "readyz"}
         or normalized.startswith(("api/", "v1/"))
         or normalized in {"docs", "redoc", "openapi.json"}
     ):
@@ -120,6 +120,13 @@ def resolve_frontend_file(static_dir: Path, full_path: str) -> Path | None:
     return None
 
 
+# The console loads only its own files. Element Plus sets inline styles, and model checks
+# preview generated SVGs through data: images, where scripts cannot run.
+CONSOLE_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+               "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+               "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+
+
 def _mount_frontend(app: FastAPI) -> None:
     static_dir = _frontend_dir()
     index = static_dir / "index.html"
@@ -133,7 +140,8 @@ def _mount_frontend(app: FastAPI) -> None:
         except LookupError:
             raise HTTPException(status_code=404)
         if target is None:
-            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+            return FileResponse(index, headers={"Cache-Control": "no-cache",
+                                                "Content-Security-Policy": CONSOLE_CSP})
         headers = {}
         if full_path.startswith("assets/"):
             headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -141,12 +149,22 @@ def _mount_frontend(app: FastAPI) -> None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Five API Gateway", version="0.10.0", lifespan=lifespan)
+    docs = settings.API_DOCS
+    app = FastAPI(title="Five API Gateway", version="0.11.0", lifespan=lifespan,
+                  docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
+                  openapi_url="/openapi.json" if docs else None)
     from app.services.protocol_errors import install_error_handlers
     from app.services.redaction import configure_safe_logging
     install_error_handlers(app)
     configure_safe_logging()
 
+    from app.middleware.body_limit import BodyLimitMiddleware
+
+    from app.middleware.security_headers import SecurityHeadersMiddleware
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    # Added first so it sits innermost: a 413 still gets CORS headers and a request ID.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -194,6 +212,8 @@ def create_app() -> FastAPI:
     app.include_router(metrics.router)
     from app.routers import settlements as settlement_router
     app.include_router(settlement_router.router)
+    from app.routers import events as events_router
+    app.include_router(events_router.router)
     _mount_frontend(app)
 
     return app

@@ -14,6 +14,8 @@ class Tenant(Model):
     quota_last_reset_at = fields.DatetimeField(null=True)
     # Rolling USD caps keyed by "5h", "1d", "7d". A missing key means no cap.
     window_limits = fields.JSONField(default=dict)
+    # Monthly USD caps per model for all of the tenant's keys together.
+    model_budgets = fields.JSONField(null=True)
     is_enabled = fields.BooleanField(default=True)
     is_system = fields.BooleanField(default=False)
     allowed_models = fields.JSONField(default=list)

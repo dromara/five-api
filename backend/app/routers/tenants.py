@@ -12,6 +12,7 @@ from app.schemas.tenant import (
 from app.services.auth import hash_password, require_platform_admin
 from app.services.budget_usage import used_up
 from app.services.management_events import record_event
+from app.services.model_budgets import month_spend
 from app.services.passwords import resolve_new_password
 from app.services.quota import occupied_quota
 from app.services.spend_windows import normalize_limits, window_spend
@@ -32,6 +33,8 @@ async def tenant_response(tenant: Tenant) -> TenantResponse:
             Decimal("0"), tenant.quota_total - tenant.quota_used - occupied),
         quota_reset_day=tenant.quota_reset_day, is_enabled=tenant.is_enabled,
         window_limits=limits, window_spend=spend,
+        model_budgets=tenant.model_budgets or {},
+        model_spend=await month_spend("tenant", tenant.id, tenant.id, list(tenant.model_budgets or {})),
         exhausted=used_up(tenant.quota_total, tenant.quota_used, occupied, limits, spend),
         allowed_models=tenant.allowed_models, allowed_channel_ids=tenant.allowed_channel_ids or [],
         max_keys=tenant.max_keys,

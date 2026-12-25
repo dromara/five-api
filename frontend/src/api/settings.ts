@@ -26,7 +26,7 @@ export const metricsTokenApi = {
   reset: async (): Promise<string> => (await client.post('/settings/metrics-token/reset')).data.token,
 }
 
-export type WebhookType = 'feishu' | 'dingtalk' | 'wecom' | 'generic'
+export type WebhookType = 'feishu' | 'dingtalk' | 'wecom' | 'slack' | 'email' | 'generic'
 
 export interface AlertWebhook {
   id?: string
@@ -41,7 +41,7 @@ export interface AlertWebhook {
 export interface AlertSettings {
   enabled: boolean
   webhooks: AlertWebhook[]
-  events: Record<'budget' | 'channel' | 'errors', boolean>
+  events: Record<'budget' | 'channel' | 'errors' | 'key_expiry', boolean>
   budget_threshold: number
   error_threshold: number
   error_min_requests: number

@@ -27,6 +27,8 @@ class APIKey(Model):
     # Rolling USD caps keyed by "5h", "1d", "7d". A missing key means no cap.
     window_limits = fields.JSONField(default=dict)
     expires_at = fields.DatetimeField(null=True)
+    # Monthly USD caps per model, {model: amount}. Null or a missing model means no cap.
+    model_budgets = fields.JSONField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

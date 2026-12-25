@@ -8,8 +8,8 @@ import { useThemeStore } from '@/stores/theme'
 export function useChartTheme() {
   const theme = useThemeStore()
   const palette = computed(() => theme.current === 'dark'
-    ? { text: '#a3a6ad', line: '#4c4d4f', split: '#2b2b2c' }
-    : { text: '#64748b', line: '#e2e8f0', split: '#f1f5f9' })
+    ? { text: '#a3a3a3', line: '#3f3f46', split: '#27272a' }
+    : { text: '#737373', line: '#e5e5e5', split: '#f5f5f5' })
 
   function themed<T extends Record<string, any>>(option: T): T {
     const p = palette.value

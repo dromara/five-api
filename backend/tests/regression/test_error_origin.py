@@ -9,6 +9,7 @@ from app.models import APIKey, Channel, ModelPrice, RequestLog, RequestLogAudit
 from app.services.auth import create_access_token, hash_api_key
 from app.services.error_detail import describe_upstream_failure
 from app.services.settings_service import set_inference_audit_enabled
+from app.utils.secrets import read_audit_body
 from tests.conftest import auth_header, create_admin
 
 pytestmark = pytest.mark.regression
@@ -143,7 +144,7 @@ async def test_system_audit_switch_records_content(client):
     assert resp.status_code == 200
     log = await RequestLog.get(request_id=resp.headers["x-request-id"])
     audit = await RequestLogAudit.get(request_log_id=log.id)
-    assert "remember this" in audit.audit_request
+    assert "remember this" in read_audit_body(audit.audit_request)
     assert not hasattr(audit, "audit_response")
     assert log.has_audit is True
     assert log.error_origin == ""

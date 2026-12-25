@@ -30,3 +30,5 @@ class UsageDaily(Model):
     class Meta:
         table = "usage_daily"
         unique_together = (("day", "api_key_id", "model", "channel_id"),)
+        # Tenant-scoped statistics and bills filter by tenant and day range.
+        indexes = [("tenant_id", "day")]

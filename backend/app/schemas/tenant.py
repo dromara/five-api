@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.api_key import ModelBudgets
 from app.schemas.user import PasswordReset, StrictModel, UserCreate
 
 
@@ -39,6 +40,7 @@ class TenantUpdate(TenantLimits):
     rpm_limit: int | None = Field(None, ge=-1, le=1_000_000)
     tpm_limit: int | None = Field(None, ge=-1, le=100_000_000)
     concurrent_limit: int | None = Field(None, ge=-1, le=1000)
+    model_budgets: ModelBudgets | None = None
 
 
 class TenantQuotaUpdate(StrictModel):
@@ -65,6 +67,8 @@ class TenantResponse(BaseModel):
     window_limits: dict[str, float] = Field(default_factory=dict)
     window_spend: dict[str, float] = Field(default_factory=dict)
     exhausted: list[str] = Field(default_factory=list)
+    model_budgets: dict[str, float] = Field(default_factory=dict)
+    model_spend: dict[str, float] = Field(default_factory=dict)
     is_enabled: bool
     allowed_models: list[str]
     allowed_channel_ids: list[int] = Field(default_factory=list)

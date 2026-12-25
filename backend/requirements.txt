@@ -38,6 +38,7 @@ dictdiffer==0.10.0
 docstring-parser==0.18.0
 h11==0.16.0
 hiredis==3.4.0
+# openai and anthropic depend on httpx2; httpcore2 is httpx2's transport.
 httpcore2==2.16.0 ; sys_platform != 'emscripten'
 httpcore==1.0.9
 httptools==0.8.0

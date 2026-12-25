@@ -7,6 +7,7 @@ import pytest
 from app.models import APIKey, Channel, ManagementEvent, ModelPrice, RequestLog, RequestLogAudit, Tenant, UsageDaily
 from app.services import fast_billing
 from app.services.auth import hash_api_key
+from app.utils.secrets import read_audit_body
 from app.services.settings_service import set_inference_audit_enabled
 from tests.conftest import auth_header, create_tenant_account
 
@@ -41,7 +42,7 @@ async def _call(client):
 async def test_stored_body_keeps_type_and_fingerprint_but_not_the_secret(client, gateway, admin_token):
     await set_inference_audit_enabled(True)
     assert (await _call(client)).status_code == 200
-    stored = (await RequestLogAudit.get()).audit_request
+    stored = read_audit_body((await RequestLogAudit.get()).audit_request)
     assert SECRET not in stored and "[REDACTED:github_token#" in stored
 
     log = await RequestLog.get()

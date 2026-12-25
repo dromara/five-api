@@ -5,6 +5,9 @@ export const authApi = {
     const { data } = await client.post('/login', { username, password })
     return data
   },
+  logout: async () => {
+    await client.post('/logout')
+  },
   me: async () => {
     const { data } = await client.get('/me')
     return data

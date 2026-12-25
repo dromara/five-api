@@ -81,3 +81,4 @@ class ThroughputStats(BaseModel):
     current_tpm: int
     peak_qps: float
     peak_rpm: int
+    inflight: int = 0

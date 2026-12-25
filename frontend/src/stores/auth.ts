@@ -3,7 +3,10 @@ import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(localStorage.getItem('token') || '')
+  // The cookie is invisible to scripts; this only records whether asking the server is worthwhile.
+  const signedIn = ref(localStorage.getItem('signed_in') === '1')
+  localStorage.removeItem('token') // left by releases that kept the token here
+  let signingOut: Promise<void> = Promise.resolve()
   const username = ref('')
   const role = ref<'platform_admin' | 'tenant' | ''>('')
   const roleName = computed(() => role.value)
@@ -12,32 +15,34 @@ export const useAuthStore = defineStore('auth', () => {
   const profileLoaded = ref(false)
   let profileRequest: Promise<void> | null = null
 
-  function setToken(value: string) {
-    token.value = value
-    localStorage.setItem('token', value)
+  function markSignedIn() {
+    signedIn.value = true
+    localStorage.setItem('signed_in', '1')
   }
 
   async function login(user: string, password: string) {
-    const res = await authApi.login(user, password)
-    setToken(res.access_token)
+    await signingOut // a late logout response must not clear the new cookie
+    await authApi.login(user, password)
+    markSignedIn()
     profileLoaded.value = false
     try { await ensureProfile() } catch (error) { logout(); throw error }
   }
 
   async function changePassword(oldPassword: string, newPassword: string) {
-    const res = await authApi.changePassword(oldPassword, newPassword)
-    setToken(res.access_token)
+    await authApi.changePassword(oldPassword, newPassword)
+    markSignedIn()
     mustChangePassword.value = false
   }
 
   function logout() {
-    token.value = ''
+    signingOut = authApi.logout().catch(() => undefined)
+    signedIn.value = false
     username.value = ''
     role.value = ''
     mustChangePassword.value = false
     profileLoaded.value = false
     profileRequest = null
-    localStorage.removeItem('token')
+    localStorage.removeItem('signed_in')
   }
 
   async function fetchMe() {
@@ -54,6 +59,6 @@ export const useAuthStore = defineStore('auth', () => {
     await profileRequest
   }
 
-  return { token, username, role, roleName, isPlatformAdmin, mustChangePassword, profileLoaded,
+  return { signedIn, username, role, roleName, isPlatformAdmin, mustChangePassword, profileLoaded,
     login, changePassword, logout, fetchMe, ensureProfile }
 })

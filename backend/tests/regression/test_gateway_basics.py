@@ -78,7 +78,7 @@ async def test_rpm_limit_rejects_the_extra_request(client, mock_redis):
     async def eval_script(script, _numkeys, key, limit, *_rest):
         if "settlement_spend_v1" in script:
             return 1
-        if "INCR" not in script:
+        if "rpm_window_v1" not in script:
             return 1
         counts[key] = counts.get(key, 0) + 1
         if counts[key] > int(limit):

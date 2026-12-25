@@ -1,3 +1,5 @@
+from typing import Literal
+
 from typing import ClassVar
 
 from pydantic import field_validator
@@ -34,6 +36,21 @@ class Settings(BaseSettings):
     CHANNEL_HEALTH_CHECK_INTERVAL: int = 60
     LOG_RETENTION_DAYS: int = 90
     ALLOW_INSECURE_UPSTREAMS: bool = False
+
+    # Largest accepted request body. 32 MB is Anthropic's own limit for a Messages request.
+    BODY_MAX_JSON_MB: int = 32
+    # File uploads: audio, image edits and video references.
+    BODY_MAX_UPLOAD_MB: int = 100
+    # Serve /docs, /redoc and /openapi.json. They list every management route without a login.
+    API_DOCS: bool = False
+
+    # Mail server for alert recipients of type "email". Without SMTP_HOST they report an error.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_SECURITY: Literal["starttls", "ssl", "none"] = "starttls"
 
     STICKY_SESSION_ENABLED: bool = True
     STICKY_SESSION_TTL: int = 900

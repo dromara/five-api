@@ -13,16 +13,17 @@ from app.providers.registry import channel_protocols
 from app.models import APIKey, Channel, ModelGroup, RequestLog, Settlement, Tenant, User
 from app import dependencies
 from app.schemas.api_key import (
-    APIKeyCreateResponse, APIKeyResponse, APIKeyUpdate, TenantKeyCreate, TenantKeyUpdate,
+    APIKeyCreateResponse, APIKeyResponse, APIKeyUpdate, KeyReset, TenantKeyCreate, TenantKeyUpdate,
 )
-from app.services.auth import PLATFORM_ADMIN, hash_api_key, require_account
+from app.services.auth import PLATFORM_ADMIN, hash_api_key, require_account, set_key_grace
 from app.services.billing_quotes import channel_override, public_selling_prices
 from app.services.budget_usage import used_up
+from app.services.model_budgets import month_spend
 from app.services.channel_health import get_health_status
 from app.services.management_events import record_event
 from app.services.pre_checks import get_effective_allowed_models
 from app.services.quota import occupied_quota
-from app.services.rate_limit import RPM_CHECK_SCRIPT
+from app.services.rate_limit import allow_request
 from app.services import log_export, tenant_bill
 from app.services.spend_windows import normalize_limits, window_spend
 from app.utils.key_generator import generate_api_key
@@ -59,6 +60,8 @@ async def _to_response(key: APIKey, actor: User) -> APIKeyResponse:
         is_enabled=key.is_enabled, is_revoked=key.is_revoked, expires_at=key.expires_at,
         created_at=key.created_at, updated_at=key.updated_at,
         exhausted=used_up(key.quota_total, key.quota_used, occupied, limits, spend),
+        model_budgets=key.model_budgets or {},
+        model_spend=await month_spend("key", key.id, key.tenant_id, list(key.model_budgets or {})),
     )
     if actor.role == PLATFORM_ADMIN:
         group = await ModelGroup.get_or_none(id=key.model_group_id) if key.model_group_id else None
@@ -111,7 +114,7 @@ async def validate_channels(tenant: Tenant, data: dict):
 async def _create(tenant_id: int, body: TenantKeyCreate, actor: User, response: Response):
     data = body.model_dump()
     redis = await dependencies.get_redis()
-    if not await redis.eval(RPM_CHECK_SCRIPT, 1, f"five:management:key_create:{tenant_id}", 20, 60):
+    if not await allow_request(redis, f"five:management:key_create:{tenant_id}", 20):
         raise HTTPException(429, "Key creation rate limit exceeded", headers={"Retry-After": "60"})
     async with in_transaction():
         tenant = await Tenant.filter(id=tenant_id).select_for_update().first()
@@ -439,6 +442,33 @@ async def revoke_key(key_id: int, permanent: bool = False, actor: User = Depends
         await record_event(actor, "key.delete", key.id, key.tenant_id,
                            {"name": key.name, "prefix": key.key_prefix, "was_revoked": key.is_revoked})
     return {"message": "Key deleted"}
+
+
+@router.post("/keys/{key_id}/reset", response_model=APIKeyCreateResponse)
+async def reset_key(key_id: int, response: Response, body: KeyReset | None = None,
+                    actor: User = Depends(require_account)):
+    """Replace the secret. Quota, spend, limits and history stay with the key."""
+    grace = body.grace_seconds if body else 0
+    async with in_transaction():
+        existing = await find_key(key_id, actor)
+        # Same lock order as everywhere else: tenant, then key.
+        await Tenant.filter(id=existing.tenant_id).select_for_update().first()
+        key = await scoped_keys(actor).filter(id=key_id).select_for_update().first()
+        if key is None:
+            raise HTTPException(404, "Key not found")
+        if key.is_revoked:
+            raise HTTPException(409, "Revoked key cannot be reset")
+        raw = generate_api_key()
+        old_hash, old_prefix = key.key_hash, key.key_prefix
+        await APIKey.filter(id=key.id).update(key_hash=hash_api_key(raw), key_prefix=raw[:8])
+        await record_event(actor, "key.reset", key.id, key.tenant_id,
+                           {"old_prefix": old_prefix, "new_prefix": raw[:8], "grace_seconds": grace})
+        # Inside the transaction: if the old secret cannot be ended, the key is not reset.
+        await set_key_grace(key.id, old_hash, grace)
+        await key.refresh_from_db()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return APIKeyCreateResponse(**(await _to_response(key, actor)).model_dump(), key=raw)
 
 
 @router.get("/keys/{key_id}/usage")

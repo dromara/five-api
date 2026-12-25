@@ -1,8 +1,10 @@
 import hashlib
+import hmac
 import json
 import logging
 import re
 
+from app.config import settings
 from app.services.request_context import credentials
 
 SECRET_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -41,11 +43,17 @@ _SECRET_MASKS = [(replacement.removeprefix("[REDACTED:").removesuffix("]"), patt
                  for pattern, replacement in _PATTERNS if replacement.startswith("[REDACTED:")]
 
 
+def fingerprint(secret: str) -> str:
+    """Eight hex digits keyed by this installation, so a guess cannot be checked without its key."""
+    pepper = hashlib.sha256(b"five-audit-fingerprint:" + settings.ENCRYPTION_KEY.encode()).digest()
+    return hmac.new(pepper, secret.encode(), hashlib.sha256).hexdigest()[:8]
+
+
 def mask_secrets(value):
     """Mask scanned secrets in place as [REDACTED:type#fingerprint].
 
-    The fingerprint is the first 8 hex digits of the secret's SHA-256, enough to tell whether
-    two requests carried the same secret without keeping anything that recovers it.
+    The fingerprint tells whether two requests carried the same secret without keeping
+    anything that recovers it.
     """
     if isinstance(value, dict):
         return {key: mask_secrets(item) for key, item in value.items()}
@@ -55,7 +63,7 @@ def mask_secrets(value):
         return value
     for label, pattern in _SECRET_MASKS:
         value = pattern.sub(
-            lambda match: f"[REDACTED:{label}#{hashlib.sha256(match.group(0).encode()).hexdigest()[:8]}]", value)
+            lambda match: f"[REDACTED:{label}#{fingerprint(match.group(0))}]", value)
     return value
 
 

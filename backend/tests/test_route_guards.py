@@ -13,7 +13,8 @@ from app.models import APIKey
 from app.services.auth import hash_api_key
 from tests.conftest import auth_header, create_tenant_account
 
-PUBLIC = {("POST", "/api/login"), ("GET", "/healthz"), ("GET", "/metrics"), ("GET", "/{full_path:path}")}
+# Logout only clears the caller's own console cookie.
+PUBLIC = {("POST", "/api/login"), ("POST", "/api/logout"), ("GET", "/healthz"), ("GET", "/livez"), ("GET", "/readyz"), ("GET", "/metrics"), ("GET", "/{full_path:path}")}
 # Any signed-in account, including one that still has to change its temporary password.
 SELF_SERVICE = {("GET", "/api/me"), ("PUT", "/api/password")}
 TENANT_PREFIX = "/api/keys"

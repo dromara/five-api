@@ -17,6 +17,6 @@ COPY --from=frontend /src/dist ./static
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/livez', timeout=4)"
 # Worker count defaults to the CPU count (at most 8); set WORKERS to override.
 CMD ["sh", "docker-entrypoint.sh"]

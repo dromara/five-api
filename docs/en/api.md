@@ -4,7 +4,7 @@ Five API exposes three separate credential types. They are never interchangeable
 
 | Credential | Prefix | Used for | Header |
 | --- | --- | --- | --- |
-| Tenant or administrator session | JWT from `POST /api/login` | Console and management API | `Authorization: Bearer <jwt>` |
+| Tenant or administrator session | JWT from `POST /api/login` | Console and management API | Console: HttpOnly cookie `five_session` plus `X-Five-Console: 1`. Scripts: `Authorization: Bearer <jwt>` |
 | Management token | `fmk_` | Scripts calling the management API | `Authorization: Bearer fmk_...` |
 | Inference key | `sk-` | Model calls on `/v1/*` | `Authorization: Bearer sk-...` or `x-api-key: sk-...` on `/v1/messages` |
 
@@ -136,6 +136,8 @@ Validation failures from `/v1/*` are reported as `400` in the protocol's own err
 
 The gateway passes the request through to the upstream unchanged; a channel's protocol decides which upstream address serves a given endpoint. An OpenAI-protocol channel may also carry an Anthropic address (`other_base_url`), so one channel serves both clients.
 
+An inference call may send `Idempotency-Key`. If the same key retries with the same value while the first call is still running or has already finished, the gateway returns `409` `duplicate_request` and `x-should-retry: false`, and does not charge again.
+
 ```bash
 curl -N https://gateway.example.com/v1/chat/completions \
   -H "Authorization: Bearer sk-..." -H 'Content-Type: application/json' \
@@ -210,7 +212,7 @@ Prices are USD per 1M tokens; `request` is a per-call price. When several channe
 | `GET` | `/api/tenants/all` | Every tenant, for selectors |
 | `POST` | `/api/tenants` | Create tenant and its login. `{"username": "alpha"}`; `name` defaults to the username, the initial quota is 0, and a password is generated when omitted |
 | `GET` | `/api/tenants/{id}` | One tenant |
-| `PUT` | `/api/tenants/{id}` | Description, enabled flag, model range, key cap, shared limits |
+| `PUT` | `/api/tenants/{id}` | Description, enabled flag, model range, key cap, shared limits, `model_budgets` |
 | `PUT` | `/api/tenants/{id}/quota` | Set the cumulative cap; requires `operation_id` |
 | `PUT` | `/api/tenants/{id}/password` | Reset to a temporary password and revoke old sessions |
 
@@ -235,8 +237,9 @@ curl -s -X PUT https://gateway.example.com/api/tenants/3/quota \
 | --- | --- | --- |
 | `GET` | `/api/keys` | Page of keys; tenants see only their own |
 | `POST` | `/api/keys` | Create a key; plaintext returned once |
-| `GET` `PUT` | `/api/keys/{id}` | Detail and update |
+| `GET` `PUT` | `/api/keys/{id}` | Detail and update. A platform administrator may also set `model_budgets` |
 | `DELETE` | `/api/keys/{id}` | Revoke (default) or delete with `?permanent=true` |
+| `POST` | `/api/keys/{id}/reset` | Replace the secret; optional `grace_seconds` (0 to 7 days). Plaintext returned once |
 | `GET` | `/api/keys/{id}/usage` | Last 50 requests of one key |
 | `GET` | `/api/keys/summary` | Tenant totals (tenants only) |
 | `GET` | `/api/keys/models` | Callable models at customer prices, optionally for one `key_id` |
@@ -276,6 +279,8 @@ Filters: `key_id`, `model`, `result=success|error`, `start`, `end`, `request_id`
 | `GET` `POST` | `/api/model-prices` | List and create model prices |
 | `GET` `PUT` `DELETE` | `/api/model-prices/{id}` | One price |
 | `GET` | `/api/model-prices/unpriced` | Models an enabled channel serves but nobody priced |
+| `GET` | `/api/model-prices/export` | Every price, in the shape `POST /api/model-prices/bulk` accepts |
+| `POST` | `/api/model-prices/bulk` | Create or update by model name; returns created, updated and skipped |
 | `GET` `POST` | `/api/model-groups` | List and create customer-visible model groups |
 | `GET` `PUT` `DELETE` | `/api/model-groups/{id}` | One group |
 | `GET` `POST` | `/api/models` | Model catalogue with channels and probe summaries |
@@ -348,7 +353,9 @@ Exports default to the last 7 days, refuse more than 31 days or 100,000 matching
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/healthz` | `200` only when MySQL and Redis both answer |
+| `GET` | `/livez` | `200` while the process is listening |
+| `GET` | `/readyz`, `/healthz` | `200` only when MySQL and Redis both answer |
+| `GET` | `/api/management-events` | Platform administrator password session; configuration changes |
 | `GET` | `/metrics` | Prometheus; loopback without a token, elsewhere `Authorization: Bearer <metrics token>` |
 
 ## Versioning

@@ -4,7 +4,7 @@
 
 轻量多租户 AI 网关：平台开户、分配额度、管理渠道和售价；租户只管理自己的 API Key，按实际服务渠道计费。开通、调额和收款走人工与线下流程。
 
-不做：动态角色与权限勾选、组织/成员多层级、SSO、在线支付、租户删除/合并/转移、自助导出、上游成本与毛利核算、Helm 等多套部署方式。Key 更换通过新建、替换应用配置、撤销旧 Key 完成。
+不做：动态角色与权限勾选、组织/成员多层级、SSO、在线支付、租户删除/合并/转移、自助导出、上游成本与毛利核算、Helm 等多套部署方式。Key 可以原地重置密钥，额度和历史留在原 Key 上；也可以新建后撤销旧 Key。
 
 ## 角色与凭证
 
@@ -16,8 +16,8 @@
 
 - 一个租户一个账号。角色和账号的 tenant_id 创建后不可改；客户业务启停只有 Tenant.is_enabled 一个入口。
 - 管理员自用 Key 自动归内部 is_system 空间，不出现在客户列表；不提供管理员代客户建 Key 的入口。
-- 管理接口用密码登录换取 JWT（默认 60 分钟，`JWT_EXPIRE_MINUTES` 可改，aud 固定 five-api-management），无刷新令牌。每次请求从数据库读取角色、状态和 token_version，JWT 里自行添加的 role、tenant_id 无效；改密或平台重置密码撤销旧 JWT，临时密码首次登录必须修改。
-- 推理 Key 随机生成，数据库只存 SHA-256 摘要和前缀，明文只在创建响应中出现一次（no-store），前端关闭后清除。JWT 不能调用推理接口，推理 Key 不能访问管理接口。
+- 管理接口用密码登录换取 JWT（默认 60 分钟，`JWT_EXPIRE_MINUTES` 可改，aud 固定 five-api-management），无刷新令牌。控制台把 JWT 放在 HttpOnly Cookie 里，脚本仍可使用响应中的令牌。每次请求从数据库读取角色、状态和 token_version，JWT 里自行添加的 role、tenant_id 无效；改密或平台重置密码撤销旧 JWT，临时密码首次登录必须修改。
+- 推理 Key 随机生成，数据库只存 SHA-256 摘要和前缀，明文只在创建或更换密钥的响应中出现一次（no-store），前端关闭后清除。更换后额度和历史留在原 Key 上，旧密钥最多再保留 7 天。JWT 不能调用推理接口，推理 Key 不能访问管理接口。
 - **管理令牌**是平台管理员的第二种登录方式，给脚本和集成用：`fmk_` + 48 位随机字符，只在创建时返回一次，库里只存 SHA-256 和 12 位前缀（表 `management_tokens`）。令牌权限等同所属管理员账号，没有 scope；每次请求都重新校验账号：停用、改密或重置密码（`token_version` 变化）、角色变化、需要改密，令牌立即失效。默认 90 天、最长 365 天，可撤销、可限 IP，每令牌每分钟 600 次，`last_used_at` 每分钟最多写一次。只有平台管理员能在登录会话里（输入当前密码）创建，令牌不能创建令牌。以下端点只认密码会话、令牌一律 403：`PUT /api/password`、`/api/users*`（不让令牌再造管理员）、`/api/audit/*` 和 `GET /api/logs/{request_id}/audit`（请求正文与扫描结果）、`/api/settings/metrics-token*`、`/api/tokens*`；新增路由默认接受令牌，敏感端点必须挂 `require_session`，由 `tests/test_management_tokens.py` 逐路由检查。令牌写操作的管理事件 `detail.token_prefix` 记录前缀，区分脚本和人；推理 Key（`sk-`）不能访问管理接口，`fmk_` 令牌也不能调用推理接口，管理凭证与推理 Key 始终分离。
 - 上游凭据用 ENCRYPTION_KEY 加密，JWT 用 SECRET_KEY 签名，两者分开且不存数据库，见 [运维文档](OPERATIONS.md)。
 
@@ -43,15 +43,16 @@
 
 ## 拒绝原因
 
-三种拒绝在 OpenAI 和 Anthropic 响应里使用同一状态码和 `error.code`（Anthropic 的 `error` 里额外带 `code`），消息不含上游地址、密钥和渠道编号，不与 401（Key 无效）、403（模型不在白名单、租户停用）冲突：
+这些拒绝在 OpenAI 和 Anthropic 响应里使用同一状态码和 `error.code`（Anthropic 的 `error` 里额外带 `code`），消息不含上游地址、密钥和渠道编号，不与 401（Key 无效）、403（模型不在白名单、租户停用）冲突：
 
 | 情况 | 状态码 | `code` | 示例消息 |
 | --- | --- | --- | --- |
 | 缺价或停售 | 400 | `model_not_priced` | `Model gpt-x has no selling price; ask the platform administrator to set one` |
-| 额度用尽 | 429 | `quota_exceeded`、`tenant_quota_exceeded`、`window_limit`、`tenant_window_limit` | `Tenant quota is used up; ask the platform administrator to raise it` |
+| 额度用尽 | 429 | `quota_exceeded`、`tenant_quota_exceeded`、`window_limit`、`tenant_window_limit`、`model_budget_exceeded`、`tenant_model_budget_exceeded` | `Tenant quota is used up; ask the platform administrator to raise it` |
+| 重复提交 | 409 | `duplicate_request` | `A request with this Idempotency-Key is in progress or was already executed` |
 | 无可用渠道 | 503 | `no_available_channel` | `No channel is available for model gpt-x; try again later or ask the platform administrator` |
 
-额度用尽时不改写模型，已开始的流式请求照常完成并照实计费。拒绝时按「预算」告警事件通知平台 Webhook，写明租户、Key 和哪一项额度，同一额度 12 小时内只发一次。渠道都已尝试仍失败时，返回最后一个上游的（脱敏）错误，不属于这三种。
+额度用尽时不改写模型，已开始的流式请求照常完成并照实计费。拒绝时按「预算」告警事件通知平台 Webhook，写明租户、Key 和哪一项额度，同一额度 12 小时内只发一次。渠道都已尝试仍失败时，返回最后一个上游的（脱敏）错误，不属于上表。
 
 - 日志、错误、告警中的已知凭据都会脱敏。审计正文在进入计费队列之前就把扫描命中的密钥替换为 `[REDACTED:类型#指纹]`，指纹是密钥 SHA-256 的前 8 位十六进制，只能判断两次请求是否带了同一把密钥，不能还原密钥。AI 审查只读取存库后的脱敏正文。
 - 请求正文、密钥扫描结果、AI 审查和审计报告只给平台管理员。`/api/logs`、`/api/audit` 下的接口对租户账号一律返回 404，不提示资源是否存在。管理员每次读取正文（审计页按页加载、日志详情的正文）或下载报告都会写一条 `audit.view` / `audit.report_download` 管理事件，记录谁、何时、哪个 Key、涉及几条请求和时间范围。报告必须先登记成功才保存。
@@ -74,7 +75,7 @@
 
 ## 管理 API
 
-开发环境后端 `http://127.0.0.1:5002`。登录后用 `Authorization: Bearer <access_token>` 调用。
+开发环境后端 `http://127.0.0.1:5002`。登录后脚本用 `Authorization: Bearer <access_token>` 调用；控制台用 HttpOnly Cookie，写请求还要带 `X-Five-Console: 1`。
 
 | 接口 | 说明 |
 | --- | --- |
@@ -86,13 +87,14 @@
 | `GET /api/logs.csv` | 仅平台；全平台请求日志导出，可按 `tenant_id`、`api_key_id`、`model`、`result`、`start`、`end` 筛选 |
 | `POST /api/tenants` | 仅平台；创建租户及其账号，初始额度 0。只需 `username`，`name` 省略时与用户名相同，控制台不再单独填写名称。不传 `password` 时服务端生成一次性临时密码，只在本次响应的 `temporary_password` 中返回（no-store） |
 | `POST /api/users`、`PUT /api/users/{id}/password` | 仅平台；创建平台管理员、重置其密码。密码规则和 `temporary_password` 返回方式与租户相同 |
-| `PUT /api/tenants/{id}` | 仅平台；说明、启停、模型范围、Key 数量上限、共享限流（接口仍接受 `name`，控制台不再提供） |
+| `PUT /api/tenants/{id}` | 仅平台；说明、启停、模型范围、Key 数量上限、共享限流、`model_budgets`（接口仍接受 `name`，控制台不再提供） |
 | `PUT /api/tenants/{id}/quota` | 仅平台；设置累计上限，须带 operation_id，`reason` 选填；前后金额一律写入审计事件。控制台提供“增加 / 减少 / 设为总额”，提交前读取最新额度并检查不低于已用加占用 |
 | `PUT /api/tenants/{id}/password` | 仅平台；重置为临时密码（默认由服务端生成并一次性返回）并撤销旧 JWT |
 | `POST /api/keys` | 租户建自己的 Key；平台建平台自用 Key；归属由服务端决定 |
 | `GET /api/keys`、`/api/keys/{id}` | 租户只能看到自己的 Key；从不返回已有明文 |
 | `GET /api/keys/summary` | 当前租户总额度、已用、占用与可用 |
-| `PUT /api/keys/{id}` | 租户可改 name、quota_total、allowed_models、expires_at、allowed_ips、rpm/tpm/并发限制、channel_ids、is_enabled |
+| `PUT /api/keys/{id}` | 租户可改 name、quota_total、allowed_models、expires_at、allowed_ips、rpm/tpm/并发限制、channel_ids、is_enabled。平台另外可改 `model_budgets` |
+| `POST /api/keys/{id}/reset` | 更换密钥，额度和历史留在原 Key 上。`grace_seconds` 为 0 到 7 天；明文只返回一次 |
 | `DELETE /api/keys/{id}` | 永久撤销，保留费用历史，不能再启用 |
 | `GET /api/keys/{id}/usage` | 最近 50 条请求元数据，不含正文和凭据 |
 | `GET /api/keys/bill`、`/api/keys/bill.csv` | 租户自己的账单：`start`、`end`（UTC 日期，最长 366 天，默认本月）内每个 Key 的请求数、已入库花费，以及导出时刻 Redis 中尚未入库的花费；CSV 带 `lang=zh/en`，附并发越额和尚未入库金额的说明。按租户归属过滤，不含渠道和上游信息；租户传别人的 `tenant_id` 返回 404，平台须传 `tenant_id` |
@@ -109,7 +111,7 @@ Anthropic 兼容渠道可能只提供 Messages 接口，模型列表返回 HTTP 
 - 新密码至少 12 个字符、不超过 72 个 UTF-8 字节，并在小写、大写、数字、符号中混用至少三类；只约束正在设置的密码，登录和旧密码校验不受影响，已有账号不用改。
 - 管理后台不再让管理员手输别人的密码：创建账号和重置密码默认由服务端生成 19 位一次性临时密码（排除易混字符），只在响应中出现一次，页面关闭即清除，审计事件只记录是否为生成，不记录密码。API 仍可显式传 `password`，须满足上述规则。
 - 临时密码改密前只能访问本人资料和改密。
-- 建 Key 超时不要自动重发：先查列表确认，找不回明文就撤销后重建。
+- 建 Key 超时不要自动重发：先查列表确认，找不回明文就更换密钥，或撤销后重建。
 - 401：凭证缺失、过期或已撤销；403：租户访问平台接口；422：提交了不允许的字段；404：授权范围外的资源。推理接口返回 OpenAI/Anthropic 原生错误格式。
 
 ```python

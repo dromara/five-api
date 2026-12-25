@@ -1,13 +1,16 @@
 <template>
   <div class="login-container">
+    <div class="login-toolbar">
+      <ThemeSwitch />
+      <LangSwitch />
+    </div>
     <div class="login-card">
-      <div class="login-toolbar">
-        <ThemeSwitch />
-        <LangSwitch />
-      </div>
       <div class="login-brand">
-        <h1>Five API</h1>
-        <p>{{ t('login.subtitle') }}</p>
+        <BrandMark />
+        <div>
+          <h1>Five API</h1>
+          <p>{{ t('login.subtitle') }}</p>
+        </div>
       </div>
       <el-form :model="form" @submit.prevent="handleLogin" label-position="top">
         <el-form-item :label="t('login.username')">
@@ -16,7 +19,7 @@
         <el-form-item :label="t('login.password')">
           <el-input v-model="form.password" type="password" :placeholder="t('login.passwordPlaceholder')" show-password size="large" />
         </el-form-item>
-        <el-button type="primary" native-type="submit" :loading="loading" size="large" style="width: 100%; margin-top: 8px">
+        <el-button type="primary" native-type="submit" :loading="loading" size="large" class="login-submit">
           {{ t('login.submit') }}
         </el-button>
       </el-form>
@@ -32,6 +35,7 @@ import { ElMessage } from 'element-plus'
 import { useI18n } from '@/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
+import BrandMark from '@/components/BrandMark.vue'
 
 const { t } = useI18n()
 
@@ -55,41 +59,52 @@ async function handleLogin() {
 
 <style scoped>
 .login-container {
+  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--fa-page);
+  background:
+    radial-gradient(900px 420px at 50% -10%, rgba(59, 130, 246, 0.16), transparent 60%),
+    var(--fa-page);
 }
 
 .login-toolbar {
+  position: absolute;
+  top: 20px;
+  right: 20px;
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
+  align-items: center;
+  gap: 8px;
 }
 
 .login-card {
-  width: min(380px, 100%);
-  padding: 16px 28px 24px;
+  width: min(400px, 100%);
+  padding: 28px 28px 26px;
   border: 1px solid var(--fa-border);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--fa-bg);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
 }
 
 .login-brand {
-  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
 .login-brand h1 {
   margin: 0;
   color: var(--fa-text);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
 }
 
 .login-brand p {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--fa-text-2);
   font-size: 13px;
 }
@@ -97,17 +112,18 @@ async function handleLogin() {
 .login-card :deep(.el-form-item__label) {
   color: var(--fa-text);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
 }
 
-.login-card :deep(.el-button) {
-  height: 36px;
-  margin-top: 4px !important;
+.login-submit {
+  width: 100%;
+  height: 42px;
+  margin-top: 8px;
 }
 
 @media (max-width: 480px) {
   .login-card {
-    padding: 24px 22px 22px;
+    padding: 24px 20px 22px;
   }
 }
 </style>

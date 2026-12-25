@@ -13,6 +13,7 @@ from app.schemas.openai import ChatCompletionRequest, CompletionRequest, Embeddi
 from app.services.audit import open_audit, security_exempt
 from app.services.content_filter import collect_request_hits, format_hits
 from app.services.auth import key_tenant, verify_api_key
+from app.services.idempotency import idempotent_request
 from app.services.billing_quotes import public_selling_prices
 from app.services.concurrency import ConcurrencyExceeded, concurrency_limiter
 from app.services.quota import QuotaExceeded, begin_request_budget, occupied_quota
@@ -116,7 +117,12 @@ def _json_or_empty(resp) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-async def _proxy(
+async def _proxy(request: Request, api_key: APIKey, *args, **kwargs):
+    async with idempotent_request(request, api_key):
+        return await _run_proxy(request, api_key, *args, **kwargs)
+
+
+async def _run_proxy(
     request: Request,
     api_key: APIKey,
     endpoint: str,

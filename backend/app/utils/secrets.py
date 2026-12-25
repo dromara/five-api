@@ -141,6 +141,17 @@ def decrypt_secret(value: str) -> str:
         raise ValueError("Unable to decrypt an upstream credential; restore the matching external master key") from exc
 
 
+UNREADABLE_AUDIT = "[audit body cannot be decrypted with the current ENCRYPTION_KEY]"
+
+
+def read_audit_body(stored: str) -> str:
+    """Audit bodies are encrypted at rest; rows written by older releases are plain text."""
+    try:
+        return decrypt_secret(stored)
+    except ValueError:
+        return UNREADABLE_AUDIT
+
+
 def split_keys(plain: str) -> list[str]:
     seen = []
     for part in plain.replace(",", "\n").splitlines():

@@ -11,6 +11,7 @@ from app.services.auth import require_audit_reader, require_session
 from app.services.management_events import record_event
 from app.services.management_events import record_view
 from app.services.redaction import secret_findings
+from app.utils.secrets import read_audit_body
 from app.services.content_filter import keyword_was_hit
 
 router = APIRouter(prefix="/api/logs", tags=["logs"])
@@ -51,6 +52,8 @@ class LogResponse(BaseModel):
     ai_review: str
     keyword_hit: bool
     session_id: str = ""
+    upstream_request_id: str = ""
+    first_token_ms: int = 0
     cache_savings: float = 0
     cost_detail: dict | None = None
     created_at: datetime
@@ -103,6 +106,8 @@ def _to_log(r: RequestLog, tenant: Tenant | None = None) -> LogResponse:
         ai_review=r.ai_review,
         keyword_hit=keyword_was_hit(r.security_hit),
         session_id=r.session_id,
+        upstream_request_id=r.upstream_request_id,
+        first_token_ms=r.first_token_ms,
         cache_savings=float(r.cache_savings),
         created_at=r.created_at,
     )
@@ -122,9 +127,13 @@ async def list_logs(
     error_origin: str | None = None,
     start_date: datetime | None = None,
     end_date: datetime | None = None,
+    channel_id: int | None = None,
+    before_id: int | None = Query(None, ge=1),
     _: User = Depends(require_audit_reader),
 ):
     qs = RequestLog.all()
+    if channel_id is not None:
+        qs = qs.filter(channel_id=channel_id)
     if client_request_id:
         qs = qs.filter(client_request_id=client_request_id)
     if api_key_id is not None:
@@ -149,9 +158,10 @@ async def list_logs(
         qs = qs.filter(created_at__lte=end_date)
 
     total = await qs.count()
+    page_qs = qs.filter(id__lt=before_id) if before_id else qs
     items = await (
-        qs.order_by("-id")
-        .offset((page - 1) * size)
+        page_qs.order_by("-id")
+        .offset(0 if before_id else (page - 1) * size)
         .limit(size)
         .only(
             "id", "request_id", "tenant_id", "api_key_id", "api_key_name", "channel_id", "channel_name",
@@ -161,6 +171,7 @@ async def list_logs(
             "is_stream", "status_code", "latency_ms", "error_message", "error_origin",
             "upstream_status_code", "upstream_error", "ip_address", "failed_over",
             "has_audit", "ai_review", "security_hit", "session_id", "cache_savings", "created_at",
+            "upstream_request_id", "first_token_ms",
         )
     )
     tenants = {t.id: t for t in await Tenant.filter(id__in={r.tenant_id for r in items})}
@@ -173,12 +184,14 @@ async def export_logs(
     api_key_id: int | None = None, api_key_name: str | None = Query(None, max_length=100),
     model: str | None = Query(None, max_length=64), error_origin: str | None = None,
     result: Literal["success", "error"] | None = None, start: datetime | None = None, end: datetime | None = None,
-    lang: Literal["zh", "en"] = "zh", actor: User = Depends(require_audit_reader),
+    lang: Literal["zh", "en"] = "zh", channel_id: int | None = None, actor: User = Depends(require_audit_reader),
 ):
     start, end = log_export.export_range(start, end)
     qs = log_export.filtered(
         RequestLog.filter(tenant_id=tenant_id) if tenant_id is not None else RequestLog.all(),
         key_id=api_key_id, model=model, result=result, start=start, end=end)
+    if channel_id is not None:
+        qs = qs.filter(channel_id=channel_id)
     if tenant_name and (name := tenant_name.strip()):
         qs = qs.filter(tenant_id__in=await Tenant.filter(name__icontains=name).values_list("id", flat=True))
     if api_key_name and (key_name := api_key_name.strip()):
@@ -214,5 +227,5 @@ async def get_log_audit(request_id: str, actor: User = Depends(require_audit_rea
     if audit is None or not audit.audit_request:
         raise HTTPException(status_code=404, detail="Audit not found")
     await record_view(actor, "audit.view", r.api_key_id, r.tenant_id, [r])
-    return LogAuditResponse(request_id=r.request_id, audit_request=audit.audit_request,
-                            findings=secret_findings(audit.audit_request))
+    body = read_audit_body(audit.audit_request)
+    return LogAuditResponse(request_id=r.request_id, audit_request=body, findings=secret_findings(body))

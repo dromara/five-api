@@ -18,7 +18,7 @@ SESSION_ONLY = {
     ("GET", "/api/settings/metrics-token"), ("POST", "/api/settings/metrics-token/reset"),
     ("GET", "/api/logs/{request_id}/audit"),
 }
-SESSION_ONLY_PREFIXES = ("/api/users", "/api/audit", "/api/tokens")
+SESSION_ONLY_PREFIXES = ("/api/users", "/api/audit", "/api/tokens", "/api/management-events")
 
 
 def session_only(method, path):

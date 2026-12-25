@@ -62,11 +62,11 @@ async def available_keys(channel_id: int, keys: list[str]) -> list[str]:
     if len(keys) <= 1:
         return list(keys)
     r = await dependencies.get_redis()
-    ready = []
+    pipe = r.pipeline(transaction=False)
     for key in keys:
-        if not await r.exists(_cool_key(channel_id, key)):
-            ready.append(key)
-    return ready
+        pipe.exists(_cool_key(channel_id, key))
+    cooling = await pipe.execute()
+    return [key for key, cooled in zip(keys, cooling) if not cooled]
 
 
 async def pick_key(channel_id: int, keys: list[str], session_key: str | None = None) -> str:

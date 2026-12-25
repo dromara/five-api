@@ -1,21 +1,28 @@
+import uuid
+
 from app.dependencies import get_redis
 
 RPM_KEY = "five:rpm:"
 WINDOW = 60
 
+# A sorted set of the accepted requests of the last window, so a burst cannot double the
+# limit across a minute boundary. Redis supplies the clock every worker shares.
 RPM_CHECK_SCRIPT = """
-local key = KEYS[1]
-local limit = tonumber(ARGV[1])
-local current = redis.call('INCR', key)
-if current == 1 then
-    redis.call('EXPIRE', key, tonumber(ARGV[2]))
-end
-if current > limit then
-    redis.call('DECR', key)
-    return 0
-end
+-- rpm_window_v1
+local clock = redis.call('TIME')
+local now = clock[1] * 1000000 + clock[2]
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[2]) * 1000000)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
+redis.call('ZADD', KEYS[1], now, ARGV[3])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
 return 1
 """
+
+
+async def allow_request(redis, key: str, limit: int, window: int = WINDOW) -> bool:
+    """Count one request against `limit` per sliding window; refused requests are not counted."""
+    # ":w" keeps these sorted sets apart from the counters older releases left under `key`.
+    return bool(await redis.eval(RPM_CHECK_SCRIPT, 1, f"{key}:w", limit, window, uuid.uuid4().hex))
 
 
 class RPMExceeded(Exception):
@@ -71,8 +78,7 @@ class RateLimiter:
         if limit == -1:
             return
         r = await get_redis()
-        result = await r.eval(RPM_CHECK_SCRIPT, 1, f"{RPM_KEY}{'tenant:' if scope == 'tenant' else ''}{key_id}", limit, WINDOW)
-        if result == 0:
+        if not await allow_request(r, f"{RPM_KEY}{'tenant:' if scope == 'tenant' else ''}{key_id}", limit):
             raise RPMExceeded(key_id, limit, scope)
 
     async def reserve_tpm(self, key_id: int, limit: int, tokens: int, scope: str = "key") -> None:

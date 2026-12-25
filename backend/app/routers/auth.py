@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from tortoise.expressions import F
 
 from app import dependencies
@@ -6,7 +6,9 @@ from app.config import settings
 from app.models import User, Tenant
 from app.schemas.user import UserInfo, ChangePasswordRequest, LoginRequest, TokenResponse
 from app.services.auth import (
+    CONSOLE_HEADER,
     DEFAULT_ADMIN_PASSWORD,
+    SESSION_COOKIE,
     create_access_token,
     get_current_admin,
     hash_password,
@@ -21,6 +23,24 @@ router = APIRouter(prefix="/api", tags=["auth"])
 LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 900
 LOGIN_FAIL_PREFIX = "five:login_fail:"
+# Checking and counting in one step: concurrent guesses cannot all pass before any is counted.
+LOGIN_ATTEMPT_SCRIPT = """
+-- login_attempt_v1
+for _, key in ipairs(KEYS) do
+  if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[1]) then return 0 end
+end
+for _, key in ipairs(KEYS) do
+  if redis.call('INCR', key) == 1 then redis.call('EXPIRE', key, ARGV[2]) end
+end
+return 1
+"""
+# A correct password gives its slot back to the IP counter and clears the username.
+LOGIN_SUCCESS_SCRIPT = """
+-- login_success_v1
+if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end
+redis.call('DEL', KEYS[2])
+return 1
+"""
 
 
 def admin_token(admin: User, must_change: bool = False) -> str:
@@ -30,6 +50,17 @@ def admin_token(admin: User, must_change: bool = False) -> str:
     return create_access_token(claims)
 
 
+def _issue(request: Request, response: Response, token: str, must_change: bool = False) -> TokenResponse:
+    """Scripts read the token from the body; the console also gets it as a cookie it cannot read."""
+    if CONSOLE_HEADER in request.headers:
+        # Plain HTTP installs exist, so Secure follows how the browser actually reached us.
+        secure = request.url.scheme == "https" or request.headers.get("origin", "").startswith("https://")
+        response.set_cookie(SESSION_COOKIE, token, max_age=settings.JWT_EXPIRE_MINUTES * 60, path="/api",
+                            httponly=True, samesite="strict", secure=secure)
+    return TokenResponse(access_token=token, must_change_password=must_change,
+                         expires_in=settings.JWT_EXPIRE_MINUTES * 60)
+
+
 def _failure_keys(request: Request, username: str) -> list[str]:
     return [
         f"{LOGIN_FAIL_PREFIX}ip:{get_client_ip(request)}",
@@ -37,45 +68,36 @@ def _failure_keys(request: Request, username: str) -> list[str]:
     ]
 
 
-async def _too_many_failures(keys: list[str]) -> bool:
+async def _reserve_attempt(keys: list[str]) -> bool:
+    """Count this attempt as a failure until the password proves otherwise."""
     r = await dependencies.get_redis()
-    for key in keys:
-        count = await r.get(key)
-        if count is not None and int(count) >= LOGIN_MAX_FAILURES:
-            return True
-    return False
-
-
-async def _record_failure(keys: list[str]) -> None:
-    r = await dependencies.get_redis()
-    for key in keys:
-        if await r.incr(key) == 1:
-            await r.expire(key, LOGIN_WINDOW_SECONDS)
+    return bool(await r.eval(LOGIN_ATTEMPT_SCRIPT, len(keys), *keys, LOGIN_MAX_FAILURES, LOGIN_WINDOW_SECONDS))
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, request: Request):
+async def login(body: LoginRequest, request: Request, response: Response):
     keys = _failure_keys(request, body.username)
-    if await _too_many_failures(keys):
+    if not await _reserve_attempt(keys):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many failed logins, try again later",
         )
     admin = await User.get_or_none(username=body.username, is_active=True)
     if admin is None or not verify_password(body.password, admin.hashed_password):
-        await _record_failure(keys)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    await (await dependencies.get_redis()).delete(keys[1])
+    await (await dependencies.get_redis()).eval(LOGIN_SUCCESS_SCRIPT, 2, *keys)
     if admin.role == "tenant" and not await Tenant.exists(id=admin.tenant_id, is_enabled=True):
         raise HTTPException(403, "Tenant unavailable")
     must_change = admin.must_change_password or body.password == DEFAULT_ADMIN_PASSWORD
     if must_change and not admin.must_change_password:
         await User.filter(id=admin.id).update(must_change_password=True)
-    return TokenResponse(
-        access_token=admin_token(admin, must_change),
-        must_change_password=must_change,
-        expires_in=settings.JWT_EXPIRE_MINUTES * 60,
-    )
+    return _issue(request, response, admin_token(admin, must_change), must_change)
+
+
+@router.post("/logout", status_code=204)
+async def logout(request: Request, response: Response):
+    if CONSOLE_HEADER in request.headers:
+        response.delete_cookie(SESSION_COOKIE, path="/api")
 
 
 @router.get("/me", response_model=UserInfo)
@@ -84,7 +106,8 @@ async def me(admin: User = Depends(get_current_admin)):
 
 
 @router.put("/password", response_model=TokenResponse, dependencies=[Depends(require_session)])
-async def change_password(body: ChangePasswordRequest, admin: User = Depends(get_current_admin)):
+async def change_password(body: ChangePasswordRequest, request: Request, response: Response,
+                          admin: User = Depends(get_current_admin)):
     if not verify_password(body.old_password, admin.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Wrong old password")
     if body.new_password == DEFAULT_ADMIN_PASSWORD or body.new_password == body.old_password:
@@ -96,4 +119,4 @@ async def change_password(body: ChangePasswordRequest, admin: User = Depends(get
         token_version=F("token_version") + 1,
     )
     await admin.refresh_from_db(fields=["token_version"])
-    return TokenResponse(access_token=admin_token(admin), expires_in=settings.JWT_EXPIRE_MINUTES * 60)
+    return _issue(request, response, admin_token(admin))

@@ -11,7 +11,7 @@ from app.services.channel_health import force_recover, get_health_status
 from app.services.channel_checks import run_channel_checks
 from app.services.concurrency import ConcurrencyExceeded
 from app.services.model_monitor import probe_slot, supports_health
-from app.services.rate_limit import RPM_CHECK_SCRIPT
+from app.services.rate_limit import allow_request
 from app.services.key_pool import pool_status
 from app.utils.secrets import channel_keys, encrypt_secret, mask_secret, split_keys
 from app.utils.upstream_url import upstream_url
@@ -159,7 +159,7 @@ async def test_channel(channel_id: int, body: ChannelTestRequest | None = None,
     if not supports_health(actual):
         raise HTTPException(422, "Connection checks currently support text generation models")
     redis = await dependencies.get_redis()
-    if not await redis.eval(RPM_CHECK_SCRIPT, 1, f"five:model_probe:actor:{actor.id}", 6, 60):
+    if not await allow_request(redis, f"five:model_probe:actor:{actor.id}", 6):
         raise HTTPException(429, "Probe rate limit reached", headers={"Retry-After": "60"})
     try:
         async with probe_slot(ch.id, model, "connection") as acquired:

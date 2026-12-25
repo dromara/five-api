@@ -69,6 +69,10 @@ class ModelPriceCreate(BaseModel):
     _validate_windows = field_validator("time_windows")(_check_time_windows)
 
 
+class ModelPriceBulk(BaseModel):
+    items: list[ModelPriceCreate] = Field(min_length=1, max_length=1000)
+
+
 class ModelPriceUpdate(BaseModel):
     prompt_price: float | None = Field(None, ge=0, allow_inf_nan=False)
     completion_price: float | None = Field(None, ge=0, allow_inf_nan=False)

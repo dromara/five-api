@@ -10,6 +10,7 @@ from app.models import RequestLog, RequestLogAudit
 from app.services.metrics import record_request_metrics
 from app.services.usage_stats import record_daily_totals, record_daily_usage, record_minutes, _record_minute
 from app.services.redaction import mask_secrets, redact
+from app.utils.secrets import encrypt_secret
 from app.services.request_context import client_request_id as correlation_id
 
 logger = logging.getLogger(__name__)
@@ -48,15 +49,21 @@ def _build_log(
     client_request_id: str = "",
     usage_source: str = "upstream",
     observed_at: str | None = None,
+    upstream_request_id: str = "",
+    first_token_ms: int = 0,
 ) -> tuple[RequestLog, str]:
-    """An unsaved log row and its redacted audit text."""
+    """An unsaved log row and its redacted, encrypted audit text."""
     try:
         audit_request = (json.dumps(redact(mask_secrets(json.loads(audit_request))), ensure_ascii=False)
                          if audit_request else "")
     except (ValueError, TypeError):
         audit_request = redact(mask_secrets(audit_request))
+    has_audit = bool(audit_request)
+    audit_request = encrypt_secret(audit_request)
     log = RequestLog(
         request_id=request_id,
+        upstream_request_id=upstream_request_id[:128],
+        first_token_ms=first_token_ms,
         client_request_id=client_request_id or correlation_id.get(),
         usage_source=usage_source,
         created_at=datetime.fromisoformat(observed_at) if observed_at else datetime.now(timezone.utc),
@@ -84,7 +91,7 @@ def _build_log(
         upstream_error=redact(upstream_error),
         ip_address=ip_address,
         failed_over=failed_over,
-        has_audit=bool(audit_request),
+        has_audit=has_audit,
         security_hit=security_hit[:128],
         session_id=session_id[:32],
         cache_savings=cache_savings,
@@ -152,6 +159,7 @@ def _record_metrics(log: RequestLog) -> None:
         channel_name=log.channel_name, status_code=log.status_code, endpoint=log.endpoint,
         prompt_tokens=log.prompt_tokens, completion_tokens=log.completion_tokens,
         cached_tokens=log.cached_tokens, cost=float(log.cost), latency_seconds=log.latency_ms / 1000.0,
+        ttft_seconds=log.first_token_ms / 1000.0,
     )
 
 

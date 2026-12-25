@@ -21,4 +21,5 @@ export const auditApi = {
     const { data } = await client.post('/audit/review', { request_ids: requestIds })
     return data
   },
+  events: async (params: Record<string, any>) => (await client.get('/management-events', { params })).data,
 }

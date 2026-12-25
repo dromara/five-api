@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.models import APIKey, Channel, Settlement
 from app.providers.base import BaseProvider, forwardable_headers
-from app.services import alerts
+from app.services import alerts, idempotency
 from app.services.channel_health import record_failure, record_rate_limit, record_success
 from app.services.channel_stats import begin_attempt, end_attempt, record_latency
 from app.services.concurrency import concurrency_limiter
@@ -96,30 +96,6 @@ def extract_openai_usage(data: dict) -> dict:
             usage.get("cache_creation_input_tokens"),
         ),
     }
-
-
-FINAL_EVENT_TYPES = {"message_stop", "response.completed", "response.incomplete"}
-
-
-def is_final_sse_event(line: str) -> bool:
-    """Whether an SSE event ends a successful answer in any supported protocol.
-
-    Clients such as Codex hang up right after it, before the upstream closes the stream.
-    """
-    if "[DONE]" not in line and not any(name in line for name in FINAL_EVENT_TYPES):
-        return False
-    for part in line.splitlines():
-        if not part.startswith("data:"):
-            continue
-        payload = part[5:].strip()
-        if payload == "[DONE]":
-            return True
-        try:
-            data = json.loads(payload)
-        except json.JSONDecodeError:
-            return False
-        return isinstance(data, dict) and data.get("type") in FINAL_EVENT_TYPES
-    return False
 
 
 def sse_billable_text(line: str) -> str:
@@ -224,6 +200,15 @@ def _with_headers(response: Any, headers: dict[str, str]) -> Any:
     return JSONResponse(content=response, headers=headers)
 
 
+def _upstream_request_id(provider: Any, exc: Exception | None = None) -> str:
+    """The vendor's ID for the call, the one their support asks for."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        headers = forwardable_headers(exc.response)
+    else:
+        headers = _provider_headers(provider)
+    return headers.get("request-id") or headers.get("x-upstream-request-id") or ""
+
+
 class _UpstreamStream(StreamingResponse):
     """Closes the upstream stream once the response ends, however it ends.
 
@@ -307,6 +292,8 @@ async def _bill_and_log(
     session_id: str = "",
     usage_source: str = "upstream",
     uncertain: bool = False,
+    upstream_request_id: str = "",
+    first_token_ms: int = 0,
 ):
     latency_ms = int((time.monotonic() - start_time) * 1000)
     payload = dict(
@@ -321,6 +308,7 @@ async def _bill_and_log(
         upstream_error=upstream_error, ip_address=ip, failed_over=failed_over,
         audit_request=audit.request_text if audit else "", security_hit=security_hit,
         session_id=session_id, usage_source=usage_source,
+        upstream_request_id=upstream_request_id, first_token_ms=first_token_ms,
         observed_at=datetime.now(timezone.utc).isoformat(), cost="0", cache_savings="0",
     )
     payload = redact(payload)
@@ -330,11 +318,13 @@ async def _bill_and_log(
                                            budget.quotes, {**payload, "usage_source": "unknown"})
         finally:
             await budget.finish(budget.estimated_tokens)
+            await idempotency.settle(charged=True)
         return
     extra_usage = {}
     has_usage = any((prompt_tokens, completion_tokens, cached_tokens, cache_write_tokens, request_units))
     if budget is None and not has_usage:
         await save_request_log(**payload)
+        await idempotency.settle(charged=False)
         return
     cost = Decimal(0)
     price_error = ""
@@ -377,6 +367,8 @@ async def _bill_and_log(
     finally:
         if budget is not None:
             await budget.finish(max(0, prompt_tokens + completion_tokens))
+        # An answered, priced or unpriceable request may have cost something: do not run it again.
+        await idempotency.settle(charged=status_code == 200 or cost is None or cost > 0)
 
 
 async def log_rejected_request(
@@ -506,6 +498,7 @@ async def execute_with_failover(
                     budget=budget,
                     session_id=session_id,
                     request_units=request_units, usage_source=provenance,
+                    upstream_request_id=_upstream_request_id(provider),
                 )
                 await _quiet(record_success(channel.id), "health reset")
                 await _quiet(bind_sticky_channel(session_key, channel.id), "sticky binding")
@@ -530,6 +523,7 @@ async def execute_with_failover(
                     budget=budget,
                     uncertain=outcome_uncertain(e),
                     session_id=session_id,
+                    upstream_request_id=_upstream_request_id(provider, e),
                     **failure,
                 )
                 passed = upstream_json_error(e)
@@ -596,6 +590,8 @@ async def stream_with_failover(
     meter = _OutputMeter()
     active_channel_id: int | None = None
     uncertain = False
+    upstream_id = ""
+    first_token_ms = 0
 
     try:
         last_error: Exception | None = None
@@ -623,6 +619,8 @@ async def stream_with_failover(
                                     provider = prov
                                     model_actual = prov.apply_model_mapping(model_requested)
                                     data_yielded = True
+                                    first_token_ms = max(1, int((time.monotonic() - start_time) * 1000))
+                                    upstream_id = _upstream_request_id(prov)
                                     await record_latency(ch.id, (time.monotonic() - attempt_start) * 1000)
                                     if upstream_headers is not None:
                                         upstream_headers.update(_provider_headers(prov))
@@ -699,6 +697,7 @@ async def stream_with_failover(
             raise
         status_code = client_status(e)
         uncertain = not data_yielded and outcome_uncertain(e)
+        upstream_id = upstream_id or _upstream_request_id(provider, e)
         if channel is not None:
             failure = describe_upstream_failure(e)
         else:
@@ -751,6 +750,8 @@ async def stream_with_failover(
                 session_id=session_id,
                 usage_source="upstream" if reported_prompt and reported_output else "mixed" if reported_prompt or reported_output else "estimated",
                 uncertain=uncertain,
+                upstream_request_id=upstream_id,
+                first_token_ms=first_token_ms,
             )
             if budget is not None:
                 await _quiet(budget.release(), "budget release")

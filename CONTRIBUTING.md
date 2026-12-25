@@ -29,7 +29,7 @@ Tests create/drop tables inside that database. Redis uses DB 15 with a unique na
 
 For browser checks install a matching Chromium with Playwright, or set PLAYWRIGHT_CHROMIUM_EXECUTABLE to an existing executable. Run `../.venv/bin/python -m scripts.smoke_tenants --ui` against the local development services. It exercises platform and tenant flows, self-use keys, health/capability probes and scoped settings saves. No real vendor credentials are needed for those smoke requests.
 
-Frontend: `cd frontend && npm run build`. Audit with `npm audit --omit=dev --registry=https://registry.npmjs.org`; npmmirror does not provide the audit API. Python: `pip install pip-audit && pip-audit --disable-pip --no-deps -r requirements.txt`.
+Frontend: `cd frontend && npm run build && npm run lint && npm test`. Audit with `npm audit --omit=dev --audit-level=moderate --registry=https://registry.npmjs.org`; npmmirror does not provide the audit API. Python: `pip install pip-audit && pip-audit -r requirements.txt`.
 
 ## Dependencies and migrations
 

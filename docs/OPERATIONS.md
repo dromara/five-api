@@ -2,7 +2,7 @@
 
 ## 开发与单机发布
 
-日常开发使用 `./service.sh start`，Uvicorn 5002、Vite 5001；脚本只启动 MySQL、Redis 依赖容器，不启动网关容器。运行版本见 `/openapi.json`。修改依赖后重跑 `./service.sh install`。
+日常开发使用 `./service.sh start`，Uvicorn 5002、Vite 5001；脚本只启动 MySQL、Redis 依赖容器，不启动网关容器。运行版本见控制台或镜像标签。`/docs`、`/redoc`、`/openapi.json` 默认关闭，需要时设 `API_DOCS=true`。修改依赖后重跑 `./service.sh install`。
 
 发布使用根目录 Dockerfile 与 Compose。镜像基础层固定摘要，Python 依赖全部固定在 backend/requirements.txt，pip 与 npm 分别走阿里云 PyPI 镜像和 npmmirror，运行用户为 UID/GID 10001。
 
@@ -25,7 +25,7 @@
 - `./service.sh deploy`：拉取 Compose 中的发布镜像 `ghcr.io/dromara/five-api:<版本>` 并启动，不需要预先生成任何配置。升级时把镜像版本号改成新版本再执行。国内拉取 ghcr.io 较慢时，可在本地 `docker build -t ghcr.io/dromara/five-api:<版本> .` 构建同名镜像，部署会直接使用它。
 - 网关对外开放 8080 端口，客户端直连时 Key 的 IP 白名单直接按真实来源 IP 判断。MySQL、Redis 端口只绑定本机。
 - 网关容器无状态，可随时重建。MySQL、Redis 数据位于 `data/mysql`、`data/redis`。
-- `/healthz` 检查 MySQL、Redis；镜像探针 4 秒超时。
+- `/livez` 只表示进程在听，镜像探针和 Kubernetes liveness 用它。`/readyz` 与 `/healthz` 相同，检查 MySQL 和 Redis，给 readiness 用。依赖抖动时不要用 `/healthz` 做存活探针，否则会被误杀重启。镜像探针 4 秒超时。
 - Compose 给网关 40 秒退出时间，Uvicorn 请求排空上限 30 秒，再处理后台收尾。未完成的账务记录由下次启动恢复。
 
 ## 网络
@@ -117,11 +117,28 @@ cp .env five-api.env
 ## 管理令牌与日志导出
 
 - 升级会应用迁移 28（`request_logs` 三个复合索引）和 29（新表 `management_tokens`）。给大表加索引会花一些时间，期间 `request_logs` 读写不受影响但会有额外 IO，请选低峰期。回滚会删除索引和令牌表，令牌全部失效。
-- 管理令牌（`fmk_`）在「系统设置 → API 令牌」创建和撤销；每个管理员最多 20 个有效令牌。轮换：先建新令牌、换到脚本里、确认旧令牌「最后使用」不再更新后再撤销。怀疑泄露立即撤销；改密或停用账号会让该账号的全部令牌立即失效。管理事件（审计页「管理事件」）里 `token.create` / `token.revoke` 记录名称和前缀，令牌发起的写操作带 `token_prefix`。
+- 管理令牌（`fmk_`）在「系统设置 → API 令牌」创建和撤销；每个管理员最多 20 个有效令牌。轮换：先建新令牌、换到脚本里、确认旧令牌「最后使用」不再更新后再撤销。怀疑泄露立即撤销；改密或停用账号会让该账号的全部令牌立即失效。审计页「管理事件」列出配置变更，`token.create` / `token.revoke` 记录名称和前缀，令牌发起的写操作带 `token_prefix`。接口是 `GET /api/management-events`，只接受平台管理员的密码会话。
 - 日志导出（租户 `/api/keys/logs.csv`、平台 `/api/logs.csv`）流式输出，内存占用与行数无关；超过 31 天或 10 万行返回 422。导出受 `LOG_RETENTION_DAYS`（默认 90，0 为不清理）限制，更早的记录已被清理。每次导出写一条 `logs.export` 管理事件。
+
+## 登录、请求上限与告警
+
+- 控制台登录把会话放在 HttpOnly Cookie `five_session` 里，脚本仍可用登录返回的 JWT。Cookie 写请求必须带 `X-Five-Console: 1`，否则返回 403。`POST /api/logout` 清除 Cookie。
+- JSON 请求体默认上限 32 MB（`BODY_MAX_JSON_MB`），上传 100 MB（`BODY_MAX_UPLOAD_MB`），超出返回 413。
+- 推理请求可带 `Idempotency-Key`。同一把 Key 用同一个幂等键重试时，若第一次还在处理或已经完成，返回 409 `duplicate_request`，并带 `x-should-retry: false`，不会再扣一次。
+- Key 和租户可以设 `model_budgets`（模型名到本月美元上限）。超过后该模型的新请求被拒绝，其他模型不受影响。
+- `POST /api/keys/{id}/reset` 更换密钥，额度和历史留在原 Key 上。`grace_seconds` 为 0 到 7 天，宽限期内旧密钥仍可用。响应不缓存，明文只出现一次。
+- 告警除飞书、钉钉、企业微信和通用 JSON 外，支持 Slack Incoming Webhook（`{"text":"..."}`）和邮件。邮件收件人写在地址栏，逗号分隔；发信需要 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`，`SMTP_SECURITY` 为 `starttls`、`ssl` 或 `none`。未配置 SMTP 时邮件渠道测试会报错。7 天内到期的 Key 每天汇总一次。
+
+## 升级与表结构
+
+容器启动时执行迁移，升级期间需要停写或接受短暂不可用。大表变更按 expand–contract：先加可空列或新表，新旧代码都能跑，再回填，最后才删旧列。给已有大表加索引使用 `ALGORITHM=INPLACE, LOCK=NONE`，选低峰期，期间读写继续，但会有额外 IO。
+
+迁移 31：`request_logs.request_id` 改为唯一。已经重复的行保留费用，请求号改成 `dup-<行号>` 以便查找。新增 `api_keys.model_budgets`、`tenants.model_budgets`、`request_logs.first_token_ms`、`request_logs.upstream_request_id`，以及 `usage_daily (tenant_id, day)` 索引。降级会去掉这些列和唯一约束，重复请求号的改名不会自动恢复。
+
+Redis 是记账、限流、并发和健康状态的硬依赖。Redis 不可用时，读不到待入库花费的请求返回 503，不会改走数据库凑合放行。单机 Redis 故障会让网关停止接新的计费请求，需要按 Redis 自身的持久化和恢复来准备，网关本身不提供第二套记账存储。
 
 ## 泄露和故障排查
 
-推理 Key 泄露：立即撤销，创建新 Key，更新受控应用配置；新建不恢复已用额度。账号凭据泄露：在租户账号或平台管理员页点“重置密码”，系统生成新的临时密码并撤销旧 JWT，对方下次登录必须改密；临时密码只显示一次，请用私密渠道转交。上游 Key 泄露：在厂商侧撤销并更新渠道；外置秘密泄露需要人工安排重新加密与会话失效，没有自动轮换服务。
+推理 Key 泄露：立即重置密钥（可留宽限期让应用切换）或撤销后新建 Key。重置和新建都不恢复已用额度。账号凭据泄露：在租户账号或平台管理员页点“重置密码”，系统生成新的临时密码并撤销旧 JWT，对方下次登录必须改密；临时密码只显示一次，请用私密渠道转交。上游 Key 泄露：在厂商侧撤销并更新渠道；外置秘密泄露需要人工安排重新加密与会话失效，没有自动轮换服务。
 
 按响应 X-Request-ID 查日志。客户端提供的 ID 单独记录，不用作结算幂等键。日志区分 upstream、estimated、mixed、legacy 用量来源。缺失报价、认证依赖、额度校验故障均不默认放行。

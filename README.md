@@ -128,7 +128,7 @@ cd backend && ../.venv/bin/pytest -q tests/test_billing_invariants.py tests/test
 
 - 平台管理员和租户两种固定角色；租户只能管理自己的 Key，所有查询在服务端校验归属。
 - 租户和 Key 两层额度、RPM、TPM、并发限制，以及 5 小时、1 天、7 天滚动限额，额度可按月自动重置；租户下所有 Key 共享租户额度。
-- Key 可设 IP 白名单、可用模型、可用渠道、过期时间；明文只显示一次，撤销后保留用量记录。
+- Key 可设 IP 白名单、可用模型、可用渠道、过期时间；明文只显示一次，可原地更换密钥，撤销后保留用量记录。
 - 平台可以给自己创建自用 Key，自动归入内部空间，和客户账目分开。
 - 租户在 Key 页能看到自己可调用模型的价格（按 Key 的模型和渠道范围），以及哪一项额度已用尽；「账单」页签有每日花费曲线、按模型的花费分布，并按日期列出每个 Key 的请求数、已入库和尚未入库的花费，可导出 CSV。
 - 账号管理一个菜单两个标签：租户账号、平台管理员；开户和重置密码生成一次性临时密码，只显示一次。使用说明见 [使用指南](docs/USER_GUIDE.md)。
@@ -254,6 +254,7 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 | 请求内容审计 | 按 Key 保存，密钥扫描，AI 审查出报告 | 日志不保存请求内容，管理员查看提问的需求标为[无计划](https://github.com/QuantumNous/new-api/issues/7609) | 可开启保存 prompt；密钥检测属[企业版](https://docs.litellm.ai/docs/enterprise) |
 | 租户自管 Key、IP 白名单 | MIT 版本包含 | 支持 | 团队管理员、IP 白名单属企业版 |
 | 模型质量检测 | 健康检测 + 鹈鹕动图 + 题目测试（降智，默认关闭） | 连通性和响应时间 | 连通性 |
+| Redis | 记账、限流和健康状态都依赖 Redis；Redis 不可用时拒绝新的计费请求，没有第二套存储 | 依赖 Redis | 依赖 Redis |
 
 对比依据 2026 年 10 月的公开文档和 Issue。new-api 的预扣行为见 `trust_quota_usd`，成本核算见 [#4933](https://github.com/QuantumNous/new-api/issues/4933)；LiteLLM 预算见[文档](https://docs.litellm.ai/docs/proxy/users)，缺价按 0 记账见[文档](https://docs.litellm.ai/docs/proxy/cost_tracking)。
 

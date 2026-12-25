@@ -133,7 +133,7 @@ async def resolve_candidates(
     各组内按 priority 降序 + weight 加权随机。
     若传入 sticky_channel_id 且该渠道仍在候选里，则将其提到最前。
     """
-    from app.services.channel_health import is_channel_healthy
+    from app.services.channel_health import healthy_channels
     from app.services.channel_stats import load_scores
     from app.services.settings_service import gateway_config
 
@@ -145,10 +145,10 @@ async def resolve_candidates(
         candidates = [ch for ch in candidates if preferred_protocol in channel_protocols(ch)]
 
     # 过滤掉被熔断的渠道
-    healthy_candidates = []
-    for ch in candidates:
-        if await is_channel_healthy(ch.id):
-            healthy_candidates.append(ch)
+    healthy = await healthy_channels([ch.id for ch in candidates])
+    healthy_candidates = [ch for ch in candidates if ch.id in healthy]
+    # A recovering channel is tried first only for its share; otherwise it is kept as a last fallback.
+    held_back = {cid for cid, share in healthy.items() if share < 1 and random.random() >= share}
 
     # 全部熔断时只半开一个最高优先级渠道，避免同时冲击所有故障上游。
     if not healthy_candidates and candidates:
@@ -205,6 +205,8 @@ async def resolve_candidates(
 
     if sticky_channel_id is not None:
         result = _promote_sticky(result, sticky_channel_id)
+    if held_back:
+        result.sort(key=lambda item: item[0].id in held_back)
 
     return result
 

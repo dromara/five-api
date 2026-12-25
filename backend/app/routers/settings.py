@@ -56,7 +56,7 @@ async def regenerate_metrics_token(_: User = Depends(require_platform_admin)):
 class AlertWebhookBody(BaseModel):
     id: str = ""
     name: str = Field(default="", max_length=64)
-    type: Literal["feishu", "dingtalk", "wecom", "generic"]
+    type: Literal["feishu", "dingtalk", "wecom", "slack", "email", "generic"]
     url: str = Field(default="", max_length=1024)
     secret: str = Field(default="", max_length=256)
     clear_secret: bool = False

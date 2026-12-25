@@ -6,6 +6,9 @@
         <p>{{ t('prices.subtitle') }}</p>
       </div>
       <div v-if="auth.isPlatformAdmin" style="display: flex; gap: 8px">
+        <el-button @click="exportPrices">{{ t('prices.export') }}</el-button>
+        <el-button @click="pickImport">{{ t('prices.import') }}</el-button>
+        <input ref="importInput" type="file" accept="application/json" hidden @change="importPrices" />
         <el-button type="primary" @click="openCreate">{{ t('prices.add') }}</el-button>
       </div>
     </div>
@@ -142,7 +145,7 @@ import { modelPricesApi, type ModelPrice, type PricingForm, type UnpricedReport 
 import PricingEditor from '@/components/PricingEditor.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { WarningFilled, Search } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
@@ -157,6 +160,7 @@ const searchQ = ref('')
 const filterActive = ref<boolean | null>(null)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
+const importInput = ref<HTMLInputElement | null>(null)
 const dialogVisible = ref(false)
 const saving = ref(false)
 const editingId = ref<number | null>(null)
@@ -288,6 +292,44 @@ async function toggleActive(row: ModelPrice) {
   }
 }
 
+async function exportPrices() {
+  try {
+    const rows = await modelPricesApi.exportAll()
+    const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'five-api-model-prices.json'
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    ElMessage.error(t('prices.loadFailed'))
+  }
+}
+
+function pickImport() {
+  importInput.value?.click()
+}
+
+async function importPrices(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    const parsed = JSON.parse(await file.text())
+    const items = Array.isArray(parsed) ? parsed : parsed.items
+    if (!Array.isArray(items) || !items.length) throw new Error('empty')
+    const result = await modelPricesApi.bulk(items)
+    ElMessage.success(t('prices.imported', result))
+    await load()
+    await loadUnpriced()
+  } catch (error: any) {
+    const detail = error?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : t('prices.importFailed'))
+  }
+}
+
 onMounted(() => { load(); loadUnpriced() })
 </script>
 
@@ -298,6 +340,10 @@ onMounted(() => { load(); loadUnpriced() })
   gap: 10px;
   margin-bottom: 12px;
   flex-wrap: wrap;
+  padding: 12px;
+  background: var(--fa-bg);
+  border: 1px solid var(--fa-border);
+  border-radius: 14px;
 }
 .result-count {
   font-size: 12px;

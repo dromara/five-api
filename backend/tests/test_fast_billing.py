@@ -223,3 +223,61 @@ async def test_queue_lost_after_the_upstream_call_settles_directly(client, setup
     assert key.quota_used == tenant.quota_used == CHARGE
     assert (await Settlement.get()).state == "settled"
     assert (await RequestLog.get()).cost == CHARGE
+
+
+async def _assert_charged_once(tenant, key):
+    await key.refresh_from_db()
+    await tenant.refresh_from_db()
+    assert key.quota_used == tenant.quota_used == CHARGE
+    assert await RequestLog.all().count() == 1
+    assert await fast_billing.pending("key", key.id) == 0
+    assert await fast_billing.pending("tenant", tenant.id) == 0
+    assert await fast_billing.backlog() == 0
+
+
+async def test_replay_after_commit_drops_pending_exactly_once(client, setup, mock_redis):
+    tenant, key, _ = setup
+    assert (await _call(client)).status_code == 200
+    real = mock_redis.eval
+
+    async def lose_ack(script, *args):
+        if "billing_ack_v1" in script:
+            raise ConnectionError("worker lost Redis after commit")
+        return await real(script, *args)
+
+    with patch.object(mock_redis, "eval", lose_ack), pytest.raises(ConnectionError):
+        await fast_billing.flush_once()
+    assert await fast_billing.pending("key", key.id) == CHARGE  # committed, not yet acknowledged
+    await fast_billing.flush_once()
+    await _assert_charged_once(tenant, key)
+
+
+async def test_batch_returned_by_another_worker_mid_commit_is_not_subtracted_twice(client, setup, mock_redis):
+    tenant, key, _ = setup
+    assert (await _call(client)).status_code == 200
+    from app.services import logging_service
+    real = logging_service.save_request_logs
+
+    async def presumed_dead(batch):
+        logs = await real(batch)
+        await mock_redis.eval(fast_billing.RETURN_SCRIPT, 2, fast_billing.QUEUE, fast_billing.processing_key())
+        return logs
+
+    with patch.object(logging_service, "save_request_logs", presumed_dead):
+        assert await fast_billing.flush_once() == 1
+    # The worker that now owns the batch is the one that releases its pending amount.
+    assert await fast_billing.pending("key", key.id) == CHARGE
+    await fast_billing.flush_once()
+    await _assert_charged_once(tenant, key)
+
+
+async def test_settlement_of_an_already_logged_request_does_not_charge_again(client, setup):
+    tenant, key, _ = setup
+    assert (await _call(client)).status_code == 200
+    await fast_billing.flush_once()
+    log = await RequestLog.get()
+    await Settlement.create(request_id=log.request_id, tenant_id=tenant.id, api_key_id=key.id, state="pending",
+                            occupied=CHARGE, cost=CHARGE, payload={"request_id": log.request_id})
+    assert await settlements.apply(log.request_id) is False
+    assert (await Settlement.get()).state == "settled"
+    await _assert_charged_once(tenant, key)

@@ -9,7 +9,9 @@ import pytest
 
 from app.models import APIKey, Channel, ModelGroup, ModelPrice, RequestLog, RequestLogAudit
 from app.services.auth import hash_api_key
-from app.services.proxy import is_final_sse_event, stream_with_failover
+from app.services.proxy import stream_with_failover
+from app.services.stream_outcomes import StreamOutcome
+from app.utils.secrets import read_audit_body
 from app.services.settings_service import set_inference_audit_enabled
 from tests.conftest import auth_header
 
@@ -773,7 +775,7 @@ async def test_inference_audit_records_only_when_enabled(client):
     assert await RequestLogAudit.get_or_none(request_log_id=quiet_log.id) is None
     assert audited_log.has_audit is True
     audit = await RequestLogAudit.get(request_log_id=audited_log.id)
-    assert "hi" in audit.audit_request
+    assert "hi" in read_audit_body(audit.audit_request)
     assert not hasattr(audit, "audit_response")
 
 
@@ -874,9 +876,21 @@ async def test_stream_answered_with_json_error_is_an_error(client):
 
 
 async def test_final_sse_events_of_each_protocol():
-    assert is_final_sse_event("data: [DONE]\n\n")
-    assert is_final_sse_event('event: message_stop\ndata: {"type":"message_stop"}\n\n')
-    assert is_final_sse_event('event: response.completed\ndata: {"type":"response.completed","response":{}}\n\n')
-    assert is_final_sse_event('data: {"type":"response.incomplete","response":{}}\n\n')
-    assert not is_final_sse_event('event: response.failed\ndata: {"type":"response.failed"}\n\n')
-    assert not is_final_sse_event('data: {"choices":[{"delta":{"content":"message_stop [DONE]"}}]}\n\n')
+    chat = StreamOutcome("/v1/chat/completions")
+    chat.feed("data: [DONE]\n\n", {})
+    assert chat.finished
+    messages = StreamOutcome("/v1/messages")
+    messages.feed('event: message_stop\ndata: {"type":"message_stop"}\n\n', {})
+    assert messages.finished
+    responses = StreamOutcome("/v1/responses")
+    responses.feed('event: response.completed\ndata: {"type":"response.completed","response":{}}\n\n', {})
+    assert responses.finished
+    incomplete = StreamOutcome("/v1/responses")
+    incomplete.feed('data: {"type":"response.incomplete","response":{}}\n\n', {})
+    assert incomplete.finished
+    failed = StreamOutcome("/v1/responses")
+    assert failed.feed('event: response.failed\ndata: {"type":"response.failed"}\n\n', {}) is not None
+    assert not failed.finished
+    text = StreamOutcome("/v1/chat/completions")
+    text.feed('data: {"choices":[{"delta":{"content":"message_stop [DONE]"}}]}\n\n', {})
+    assert not text.finished

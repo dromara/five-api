@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from tortoise.expressions import F
 
 from app.models import APIKey, Tenant
-from app.services import fast_billing, settlements
+from app.services import fast_billing, model_budgets, settlements
 from app.services.auth import key_tenant
 from app.services.billing_quotes import snapshot_quotes, estimate_quotes
 from app.services.concurrency import concurrency_limiter
@@ -30,6 +30,10 @@ class QuotaExceeded(Exception):
                        "API key {window} spending limit reached; wait for the window to roll over"),
         "tenant_window": (429, "tenant_window_limit",
                           "Tenant {window} spending limit reached; wait for the window to roll over"),
+        "key_model": (429, "model_budget_exceeded",
+                      "API key monthly budget for model {window} is used up"),
+        "tenant_model": (429, "tenant_model_budget_exceeded",
+                         "Tenant monthly budget for model {window} is used up"),
     }
 
     def __init__(self, key_id: int, scope: str = "key", window: str = ""):
@@ -164,6 +168,10 @@ async def begin_request_budget(api_key: APIKey, request_id: str, body: dict | No
                                                 "message": "Accounting unavailable; upstream was not called"}}) from None
         if scope:
             raise await exhausted(api_key, tenant.name, scope)
+        model = str((body or {}).get("model") or "")
+        scope = await model_budgets.exhausted_scope(api_key, tenant, model)
+        if scope:
+            raise await exhausted(api_key, tenant.name, f"{scope}_model", model)
         lease.tenant_lease_id = await concurrency_limiter.acquire(tenant.id, tenant.concurrent_limit, scope="tenant")
     except BaseException:
         await lease.release()
@@ -196,12 +204,15 @@ async def _reset_monthly(model) -> int:
 
 
 async def quota_reset_loop():
+    from app.services.alerts import expiring_keys
     from app.services.cluster import claim
     while True:
         try:
             # Checked every minute so another worker resumes within a minute of the owner stopping.
             if await claim("quota-reset", 3600):
                 await reset_expired_quotas()
+            if await claim("key-expiry", 3600):
+                await expiring_keys()
         except Exception:
             logger.exception("Quota reset unavailable")
         await asyncio.sleep(60)

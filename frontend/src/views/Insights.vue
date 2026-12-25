@@ -240,7 +240,7 @@ async function loadSessions() {
 async function load() {
   loading.value = true
   try {
-    const [stats, report] = await Promise.all([
+    const [stats] = await Promise.all([
       insightsApi.cache(days.value), loadSessions(),
       modelPricesApi.unpriced().then((value) => { coverage.value = value }).catch(() => { /* coverage card stays hidden */ }),
     ])
@@ -298,9 +298,10 @@ onMounted(load)
 }
 
 .stat-value {
-  margin-top: 4px;
-  font-size: 22px;
+  margin-top: 8px;
+  font-size: 24px;
   font-weight: 650;
+  letter-spacing: -0.03em;
   color: var(--fa-text);
   font-variant-numeric: tabular-nums;
 }

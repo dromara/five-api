@@ -10,6 +10,7 @@ from app.schemas.stats import (
     ModelUsage, StatsOverview, TenantUsage, ThroughputStats, UsagePoint,
 )
 from app.services.auth import require_platform_admin
+from app.services.channel_stats import inflight_total
 from app.services.usage_stats import peak_rpm, start_day
 
 router = APIRouter(prefix="/api/stats", tags=["stats"])
@@ -217,13 +218,31 @@ async def error_rate(
     return points
 
 
-def _percentiles(values: list[int]) -> tuple[int, int, int]:
-    values.sort()
-    n = len(values)
+def _latency_sql(dialect: str, ph: str, day_expr: str) -> str:
+    """Only the rows that are a P50, P95 or P99 of their day or of the whole sample."""
+    div = "/" if dialect == "sqlite" else "DIV"
+
+    def ranks(rn: str, n: str) -> str:
+        return (f"{rn} IN ({n} * 50 {div} 100 + 1, CASE WHEN {n} >= 20 THEN {n} * 95 {div} 100 + 1 ELSE {n} END, "
+                f"CASE WHEN {n} >= 100 THEN {n} * 99 {div} 100 + 1 ELSE {n} END)")
+
     return (
-        values[int(n * 0.50)],
-        values[int(n * 0.95)] if n >= 20 else values[-1],
-        values[int(n * 0.99)] if n >= 100 else values[-1],
+        f"WITH sample AS (SELECT {day_expr} AS d, latency_ms FROM request_logs "
+        f"WHERE created_at >= {ph} AND status_code > 0 ORDER BY id DESC LIMIT {LATENCY_SAMPLE}), "
+        "ranked AS (SELECT d, latency_ms, "
+        "ROW_NUMBER() OVER (PARTITION BY d ORDER BY latency_ms) AS rn, COUNT(*) OVER (PARTITION BY d) AS n, "
+        "ROW_NUMBER() OVER (ORDER BY latency_ms) AS all_rn, COUNT(*) OVER () AS all_n FROM sample) "
+        "SELECT d AS `date`, latency_ms, rn, n, all_rn, all_n FROM ranked "
+        f"WHERE {ranks('rn', 'n')} OR {ranks('all_rn', 'all_n')}"
+    )
+
+
+def _percentiles(at: dict[int, int], n: int) -> tuple[int, int, int]:
+    """P50, P95 and P99 from the values by 1-based rank; small samples report their maximum."""
+    return (
+        at[n * 50 // 100 + 1],
+        at[n * 95 // 100 + 1] if n >= 20 else at[n],
+        at[n * 99 // 100 + 1] if n >= 100 else at[n],
     )
 
 
@@ -236,22 +255,21 @@ async def latency(
     start = datetime.now(timezone.utc) - timedelta(days=days)
     conn = connections.get("default")
     ph, day_expr = _sql_parts(conn)
-    rows = await conn.execute_query_dict(
-        f"SELECT {day_expr} AS `date`, latency_ms FROM request_logs "
-        f"WHERE created_at >= {ph} AND status_code > 0 "
-        f"ORDER BY id DESC LIMIT {LATENCY_SAMPLE}",
-        [start],
-    )
+    rows = await conn.execute_query_dict(_latency_sql(conn.capabilities.dialect, ph, day_expr), [start])
     if not rows:
         return LatencyStats(p50=0, p95=0, p99=0, trend=[])
 
-    p50, p95, p99 = _percentiles([r["latency_ms"] for r in rows])
-    daily: dict[str, list[int]] = {}
+    overall = {r["all_rn"]: r["latency_ms"] for r in rows}
+    p50, p95, p99 = _percentiles(overall, rows[0]["all_n"])
+    daily: dict[str, dict[int, int]] = {}
+    sizes: dict[str, int] = {}
     for r in rows:
-        daily.setdefault(r["date"], []).append(r["latency_ms"])
+        date = str(r["date"])
+        daily.setdefault(date, {})[r["rn"]] = r["latency_ms"]
+        sizes[date] = r["n"]
     trend = []
     for date in sorted(daily):
-        d50, d95, d99 = _percentiles(daily[date])
+        d50, d95, d99 = _percentiles(daily[date], sizes[date])
         trend.append(LatencyTrendPoint(date=date, p50=d50, p95=d95, p99=d99))
     return LatencyStats(p50=p50, p95=p95, p99=p99, trend=trend)
 
@@ -272,10 +290,12 @@ async def throughput(
     current_cnt = current[0]["cnt"] if current else 0
     current_tokens = int(current[0]["tokens"]) if current else 0
     peak = max(await peak_rpm(days), current_cnt)
+    channel_ids = await Channel.all().values_list("id", flat=True)
     return ThroughputStats(
         current_qps=round(current_cnt / 60, 2),
         current_rpm=current_cnt,
         current_tpm=current_tokens,
         peak_qps=round(peak / 60, 2),
         peak_rpm=peak,
+        inflight=await inflight_total(list(channel_ids)),
     )

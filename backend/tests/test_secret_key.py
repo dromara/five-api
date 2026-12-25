@@ -5,11 +5,12 @@ import pytest
 from cryptography.fernet import InvalidToken
 
 from app.config import settings
-from app.models import Channel, SystemSetting
+from app.models import Channel, RequestLog, RequestLogAudit, SystemSetting
 from app.migrate_secrets import migrate
+from app.services.redaction import fingerprint
 from app.utils.secrets import (
     DEFAULT_ENCRYPTION_KEY, PREFIX, SECRET_SETTING_KEY, cipher, create_external, decrypt_secret,
-    encrypt_secret, load_secret_key,
+    encrypt_secret, load_secret_key, read_audit_body, UNREADABLE_AUDIT,
 )
 
 
@@ -81,14 +82,14 @@ async def test_migrates_legacy_channel_and_encrypted_settings_atomically(configu
     with pytest.raises(RuntimeError, match="migrate_secrets"):
         await load_secret_key()
     counts = await migrate()
-    assert counts == {"channels": 1, "settings": 1}
+    assert counts == {"channels": 1, "settings": 1, "audits": 0}
     assert decrypt_secret((await Channel.get()).api_key) == "upstream-private-key"
     hook = (await SystemSetting.get(key="alerts")).value["hooks"][0]["url"]
     assert decrypt_secret(hook) == "https://example.test/hook"
     assert not await SystemSetting.exists(key=SECRET_SETTING_KEY)
     assert legacy not in json.dumps(await SystemSetting.all().values("value"))
     first = configured.read_bytes()
-    assert await migrate() == {"channels": 0, "settings": 0}
+    assert await migrate() == {"channels": 0, "settings": 0, "audits": 0}
     assert configured.read_bytes() == first
 
 
@@ -142,7 +143,7 @@ async def test_custom_container_key_reencrypts_from_default(configured, monkeypa
     settings.ENCRYPTION_KEY = "operator-chosen-encryption-key-0123456789"
     with pytest.raises(RuntimeError, match="cannot decrypt"):
         await load_secret_key()
-    assert await migrate(from_default=True) == {"channels": 1, "settings": 0}
+    assert await migrate(from_default=True) == {"channels": 1, "settings": 0, "audits": 0}
     assert settings.ENCRYPTION_KEY == "operator-chosen-encryption-key-0123456789"
     assert decrypt_secret((await Channel.get()).api_key) == "upstream-key"
     assert not configured.exists()

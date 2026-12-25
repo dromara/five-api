@@ -108,6 +108,7 @@ The benchmarks recompute every charge from the logged tokens and the price and r
 | Request audit | Saved per key, secret scanning, AI review report | Request content not stored; viewing prompts is [not planned](https://github.com/QuantumNous/new-api/issues/7609) | Prompt logging optional; secret detection is [enterprise](https://docs.litellm.ai/docs/enterprise) |
 | Tenant-managed keys, IP allowlists | Included under MIT | Supported | Team admins and IP allowlists are enterprise |
 | Model quality checks | Health checks, a pelican drawing and a question test (degradation checks, off by default) | Connectivity and latency | Connectivity |
+| Redis | Billing, rate limits and health all depend on Redis. If Redis cannot be read, new billed requests are refused. There is no second store | Depends on Redis | Depends on Redis |
 
 Based on public documentation and issues as of October 2026. For new-api's reservation see `trust_quota_usd`; for LiteLLM budgets see the [docs](https://docs.litellm.ai/docs/proxy/users) and zero-cost billing of unpriced models in [cost tracking](https://docs.litellm.ai/docs/proxy/cost_tracking).
 
@@ -124,7 +125,7 @@ Based on public documentation and issues as of October 2026. For new-api's reser
 | Audit | Request excerpts saved per key and scanned for private keys and AWS, GitHub and Slack tokens, which are masked before storage; a cheap model can review a key's requests and produce a downloadable report |
 | Model quality | Availability checks (on by default), plus two degradation checks that are **off by default** because each run spends real upstream tokens: a pelican-on-a-bicycle animated SVG (every model gets the same one plain sentence, no hints) scored on whether the picture makes sense, where a logic failure such as a missing wheel, a bird not on the bike or parts that fly off while it animates caps the score,  and an 18-question test with no easy questions, modelled on IFEval, BIG-Bench Hard, GSM-Symbolic, CRUXEval and ZebraLogic, graded by code. Each has its own switch and schedule, every run records its token usage and an estimated cost, and all of it is a regression signal that never disables a channel |
 | Cost | Daily cache hit and savings insights; automatic Anthropic cache markers; a used-up budget refuses requests instead of switching to a cheaper model |
-| Security | Upstream keys encrypted at rest with an optional master key kept apart from the JWT key and outside the database; API keys shown once |
+| Security | Upstream keys encrypted at rest with an optional master key kept apart from the JWT key and outside the database; API keys shown once, and a key can be rotated in place |
 | Console | Vue 3, Chinese and English |
 
 ### Endpoints

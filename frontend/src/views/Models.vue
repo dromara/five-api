@@ -8,7 +8,7 @@
     </div>
     <div class="hub-toolbar">
       <el-input v-model="search" :placeholder="t('models.search')" clearable class="model-search" />
-      <el-select v-model="health" class="health-filter"><el-option :label="t('common.all')" value="" /><el-option v-for="state in states" :key="state" :value="state" :label="healthLabel(state)" /></el-select>
+      <el-select v-model="health" class="health-filter" :placeholder="t('common.all')"><el-option :label="t('common.all')" value="" /><el-option v-for="state in states" :key="state" :value="state" :label="healthLabel(state)" /></el-select>
       <span class="price-unit">{{ t('models.priceUnit') }}</span>
     </div>
     <el-skeleton v-if="loading && !items.length" :rows="6" animated />
@@ -72,24 +72,24 @@ onMounted(load)
 </script>
 
 <style scoped>
-.model-hub { max-width: 1440px; margin: 0 auto; }
-.hub-summary { display: flex; gap: 48px; background: var(--fa-bg); border: 1px solid #e6e9ef; border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; }
-.hub-summary div { display: flex; align-items: baseline; gap: 10px; }
-.hub-summary strong { font-size: 26px; font-weight: 600; color: var(--fa-text); }
+.model-hub { max-width: 1480px; margin: 0 auto; }
+.hub-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.hub-summary div { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; background: var(--fa-bg); border: 1px solid var(--fa-border); border-radius: 14px; box-shadow: var(--fa-shadow); }
+.hub-summary strong { font-size: 26px; font-weight: 650; letter-spacing: -0.03em; color: var(--fa-text); }
 .hub-summary span, .price-unit, .model-meta { color: var(--fa-text-3); font-size: 12px; }
-.hub-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
+.hub-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; padding: 12px; background: var(--fa-bg); border: 1px solid var(--fa-border); border-radius: 14px; }
 .model-search { width: 280px; } .health-filter { width: 150px; } .price-unit { margin-left: auto; }
-.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
-.model-card { border-radius: 10px; } .model-card :deep(.el-card__body) { padding: 20px; }
+.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.model-card { border-radius: 14px; } .model-card :deep(.el-card__body) { padding: 18px; }
 .model-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.model-brand { flex-shrink: 0; display: grid; place-items: center; width: 38px; height: 38px; background: #e8f5ef; color: #247653; border-radius: 10px; font-size: 18px; font-weight: 600; }
-.model-brand.claude { background: #fff0e7; color: #b87853; }
+.model-brand { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; background: #eff6ff; color: #2563eb; border-radius: 12px; font-size: 16px; font-weight: 650; }
+.model-brand.claude { background: #fff7ed; color: #c2410c; }
 .model-identity { flex: 1; min-width: 0; }
 h4 { margin: 0 0 6px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-identity span { font-size: 12px; color: var(--fa-text-3); }
-.model-prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0 14px; }
-.model-prices span { display: block; margin-bottom: 8px; color: var(--fa-text-3); font-size: 12px; }
-.model-prices strong { font-size: 16px; font-weight: 600; color: var(--fa-text); }
+.model-prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0 14px; padding: 12px; background: var(--fa-soft); border-radius: 12px; }
+.model-prices span { display: block; margin-bottom: 6px; color: var(--fa-text-3); font-size: 12px; }
+.model-prices strong { font-size: 15px; font-weight: 650; color: var(--fa-text); font-variant-numeric: tabular-nums; }
 .model-meta { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .model-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--fa-border); padding-top: 10px; margin-top: 14px; }
 .channel-protocols { font-size: 12px; color: var(--fa-text-3); }
@@ -97,5 +97,5 @@ h4 { margin: 0 0 6px; font-size: 14px; overflow: hidden; text-overflow: ellipsis
 .channel-prices { list-style: none; margin: 0 0 12px; padding: 8px 10px; background: var(--fa-soft); border-radius: 6px; font-size: 12px; }
 .channel-prices li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: var(--fa-text-2); }
 .channel-prices .channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fa-text-3); }
-@media (max-width: 600px) { .hub-summary { gap: 20px; padding: 16px; flex-wrap: wrap; } .hub-summary div { gap: 6px; } .hub-summary strong { font-size: 22px; } .model-search { width: 100%; } .price-unit { margin-left: 0; } .model-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .hub-summary { grid-template-columns: 1fr; } .hub-summary strong { font-size: 22px; } .model-search { width: 100%; } .price-unit { margin-left: 0; } .model-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

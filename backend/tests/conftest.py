@@ -1,4 +1,5 @@
 import os
+import time
 from decimal import Decimal
 from uuid import uuid4
 from unittest.mock import patch
@@ -61,6 +62,36 @@ class FakeRedis:
             if items:
                 await self.rpush(keys_and_args[1], *items)
             return items
+        if "rpm_window_v1" in script:
+            limit, window, member = int(args[0]), int(args[1]), args[2]
+            now = time.time()
+            bucket = self.zsets.setdefault(key, {})
+            for name in [name for name, at in bucket.items() if at <= now - window]:
+                del bucket[name]
+            if len(bucket) >= limit:
+                return 0
+            bucket[member] = now
+            return 1
+        if "billing_ack_v1" in script:
+            if key not in self.lists:
+                return 0
+            del self.lists[key]
+            for counter, amount in zip(keys_and_args[1:int(numkeys)], args):
+                if await self.decrby(counter, int(amount)) <= 0:
+                    await self.delete(counter)
+            return 1
+        if "login_attempt_v1" in script:
+            keys = keys_and_args[:int(numkeys)]
+            if any(int(self.data.get(name, 0)) >= int(args[0]) for name in keys):
+                return 0
+            for name in keys:
+                await self.incr(name)
+            return 1
+        if "login_success_v1" in script:
+            if key in self.data:
+                await self.decr(key)
+            await self.delete(keys_and_args[1])
+            return 1
         if "LRANGE" in script:
             items = self.lists.pop(keys_and_args[1], [])
             self.lists[key] = items + self.lists.get(key, [])

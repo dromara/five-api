@@ -16,7 +16,7 @@ Production uses the root `Dockerfile` and Compose file.
 - The gateway listens on `8080`; MySQL and Redis bind to loopback only.
 - Data lives in `data/mysql` and `data/redis`. The gateway container is stateless and can be rebuilt at any time.
 - `docker-compose.yml` pins the image tag; change the tag and run `deploy` to upgrade. If ghcr.io is slow to reach, `docker build -t ghcr.io/dromara/five-api:<version> .` builds the same tag locally and `deploy` uses it.
-- `/healthz` checks MySQL and Redis; `200` only when both answer.
+- `/livez` only says the process is listening; the image probe and Kubernetes liveness use it. `/readyz` and `/healthz` check MySQL and Redis and belong on readiness. Do not use `/healthz` as a liveness probe, or a dependency blip restarts the container.
 
 Development is different: `./service.sh start` runs Uvicorn on `:5002` and Vite on `:5001` and starts only the MySQL and Redis containers. Never switch day-to-day development to the gateway container.
 
@@ -117,6 +117,25 @@ The two degradation checks spend real upstream tokens: every run sends a request
 **After upgrading**, a configuration without the current marker treats both degradation checks as off regardless of the old switch, so money is not spent silently. Save the check settings once to apply your choice. Migration 25–27 add `model_probes.artifact` (the SVG, last 24 per channel model), `usage` and `cost`; a downgrade drops them.
 
 Checks never disable a channel and never prove a model's identity. Probe cost is the platform's; it is not charged to tenants. Records live in `model_probes` and tenants cannot read them.
+
+## Sessions, limits and alerts
+
+- The console keeps the session in the HttpOnly cookie `five_session`. Scripts can still use the JWT returned by login. Cookie writes must send `X-Five-Console: 1`, or the gateway returns 403. `POST /api/logout` clears the cookie.
+- `/docs`, `/redoc` and `/openapi.json` stay off unless `API_DOCS=true`.
+- JSON bodies default to 32 MB (`BODY_MAX_JSON_MB`) and uploads to 100 MB (`BODY_MAX_UPLOAD_MB`). A larger body returns 413.
+- An inference call may send `Idempotency-Key`. A retry with the same key while the first call is running or already finished returns 409 `duplicate_request` and `x-should-retry: false`, and is not charged again.
+- Keys and tenants may set `model_budgets`, a map of model name to this month's USD cap.
+- `POST /api/keys/{id}/reset` replaces the secret and keeps quota and history. `grace_seconds` is 0 to 7 days.
+- Alerts can also go to a Slack incoming webhook or to email. Email recipients are comma-separated. Sending needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM`. Keys expiring within 7 days are summarized once a day.
+- The Audit page has a Management events tab. `GET /api/management-events` accepts only a platform administrator password session.
+
+## Upgrades
+
+The container runs migrations at startup, so an upgrade needs a short write pause. For a large table, add a nullable column or a new table first, keep both versions working, backfill, and drop the old column last. New indexes on a large table use `ALGORITHM=INPLACE, LOCK=NONE`.
+
+Migration 31 makes `request_logs.request_id` unique. Rows that already share an id keep their cost and are renamed to `dup-<row id>`. It also adds model budgets, `first_token_ms`, `upstream_request_id` and the `usage_daily (tenant_id, day)` index.
+
+Redis is required for billing, rate limits, concurrency and health. If queued spend cannot be read, the request returns 503. A single Redis outage stops new billed requests; the gateway does not keep a second ledger.
 
 ## Management tokens
 

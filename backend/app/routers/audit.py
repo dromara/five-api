@@ -10,6 +10,7 @@ from app.services.content_filter import keyword_was_hit
 from app.services.auth import require_audit_reader, require_session
 from app.services.management_events import record_view
 from app.services.redaction import secret_findings
+from app.utils.secrets import read_audit_body
 from app.services.settings_service import ai_audit_config
 
 # Request bodies and scan results are for a person signed in with a password, not for scripts.
@@ -98,7 +99,7 @@ async def list_requests(
     total = await query.count()
     logs = await query.order_by("-id").offset((page - 1) * size).limit(size)
     audits = {
-        row.request_log_id: row.audit_request
+        row.request_log_id: read_audit_body(row.audit_request)
         for row in await RequestLogAudit.filter(request_log_id__in=[log.id for log in logs])
     }
     items = [
@@ -130,7 +131,7 @@ async def review_requests(body: AuditReviewBody, _: User = Depends(require_audit
     logs = await RequestLog.filter(request_id__in=body.request_ids, has_audit=True)
     by_id = {log.request_id: log for log in logs}
     audits = {
-        row.request_log_id: row.audit_request
+        row.request_log_id: read_audit_body(row.audit_request)
         for row in await RequestLogAudit.filter(request_log_id__in=[log.id for log in logs])
     }
     items: list[AuditReviewItem] = []

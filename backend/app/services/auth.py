@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request, status
@@ -25,6 +26,12 @@ PASSWORD_CHANGE_REQUIRED = "Password change required"
 TOKEN_PREFIX = "fmk_"
 TOKEN_RPM = 600
 TOKEN_SEEN_SECONDS = 60
+logger = logging.getLogger(__name__)
+# The web console's login. HttpOnly, so scripts on the page cannot read it.
+SESSION_COOKIE = "five_session"
+# Only the console sends this. Another origin cannot add it without a CORS preflight that fails.
+CONSOLE_HEADER = "x-five-console"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def verify_password(plain: str, hashed: str) -> bool:
@@ -60,8 +67,8 @@ async def _token_admin(request: Request, raw: str) -> User:
     if not check_ip_allowed(token.allowed_ips, get_client_ip(request)):
         raise HTTPException(status_code=403, detail="IP address not allowed")
     redis = await dependencies.get_redis()
-    from app.services.rate_limit import RPM_CHECK_SCRIPT
-    if not await redis.eval(RPM_CHECK_SCRIPT, 1, f"five:management:token:{token.id}", TOKEN_RPM, 60):
+    from app.services.rate_limit import allow_request
+    if not await allow_request(redis, f"five:management:token:{token.id}", TOKEN_RPM):
         raise HTTPException(429, "Management token rate limit exceeded", headers={"Retry-After": "60"})
     seen = _aware(token.last_used_at) if token.last_used_at else None
     if seen is None or (now - seen).total_seconds() >= TOKEN_SEEN_SECONDS:
@@ -75,19 +82,27 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
+def _cookie_session(request: Request) -> str:
+    raw = request.cookies.get(SESSION_COOKIE, "")
+    if not raw:
+        raise HTTPException(status_code=401, detail="Missing management token")
+    if request.method not in SAFE_METHODS and CONSOLE_HEADER not in request.headers:
+        raise HTTPException(status_code=403, detail="Cross-site request refused")
+    return raw
+
+
 async def get_current_admin(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> User:
-    if credentials is None:
-        raise HTTPException(status_code=401, detail="Missing management token")
-    remember_credential(credentials.credentials)
+    raw = credentials.credentials if credentials else _cookie_session(request)
+    remember_credential(raw)
     request.state.auth_kind = "session"
     token_prefix.set("")
-    if credentials.credentials.startswith(TOKEN_PREFIX):
-        admin = await _token_admin(request, credentials.credentials)
+    if credentials and raw.startswith(TOKEN_PREFIX):
+        admin = await _token_admin(request, raw)
     else:
-        admin = await _session_admin(credentials.credentials)
+        admin = await _session_admin(raw)
     return await _check_role(admin)
 
 
@@ -177,6 +192,33 @@ def hash_api_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
+# A reset key can keep its previous secret working while applications are updated.
+GRACE_BY_KEY = "five:key_grace:key:"
+GRACE_BY_HASH = "five:key_grace:hash:"
+
+
+async def set_key_grace(key_id: int, old_hash: str, seconds: int) -> None:
+    """Accept old_hash for this long. Zero also ends any grace left by an earlier reset."""
+    r = await dependencies.get_redis()
+    if seconds <= 0:
+        await r.delete(f"{GRACE_BY_KEY}{key_id}")
+        return
+    await r.set(f"{GRACE_BY_KEY}{key_id}", old_hash, ex=seconds)
+    await r.set(f"{GRACE_BY_HASH}{old_hash}", str(key_id), ex=seconds)
+
+
+async def _key_in_grace(digest: str) -> APIKey | None:
+    try:
+        r = await dependencies.get_redis()
+        key_id = await r.get(f"{GRACE_BY_HASH}{digest}")
+        if key_id is None or await r.get(f"{GRACE_BY_KEY}{int(key_id)}") != digest:
+            return None
+    except Exception:
+        logger.exception("Key grace lookup unavailable")
+        return None
+    return await APIKey.get_or_none(id=int(key_id))
+
+
 def _key_rejected(status_code: int, code: str, message: str) -> HTTPException:
     # protocol_errors renders this OpenAI shape as an Anthropic error under /v1/messages.
     return HTTPException(status_code=status_code, detail={"error": {
@@ -188,7 +230,8 @@ async def authenticate_api_key(request: Request, raw_key: str | None) -> APIKey:
     if not raw_key:
         raise _key_rejected(status.HTTP_401_UNAUTHORIZED, "invalid_api_key", "Missing API key")
     remember_credential(raw_key)
-    api_key = await APIKey.get_or_none(key_hash=hash_api_key(raw_key))
+    digest = hash_api_key(raw_key)
+    api_key = await APIKey.get_or_none(key_hash=digest) or await _key_in_grace(digest)
     if api_key is None:
         raise _key_rejected(status.HTTP_401_UNAUTHORIZED, "invalid_api_key", "Invalid API key")
     if not api_key.is_enabled or api_key.is_revoked:

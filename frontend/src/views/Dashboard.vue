@@ -19,7 +19,10 @@
     <el-row :gutter="12" style="margin-bottom: 12px">
       <el-col :xs="12" :sm="8" :md="8" :lg="4" v-for="card in cards" :key="card.label">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-label">{{ card.label }}</div>
+          <div class="stat-top">
+            <span class="stat-icon" :class="card.tone"><el-icon><component :is="card.icon" /></el-icon></span>
+            <div class="stat-label">{{ card.label }}</div>
+          </div>
           <div class="stat-value">{{ card.value }}</div>
         </el-card>
       </el-col>
@@ -30,13 +33,13 @@
       <template #header>
         <div style="display: flex; align-items: center; justify-content: space-between">
           <span style="font-weight: 600">{{ t('dash.throughput') }}</span>
-          <span style="font-size: 12px; color: #8a9099">{{ t('dash.refresh') }}</span>
+          <span class="muted-note">{{ t('dash.refresh') }}</span>
         </div>
       </template>
       <div class="throughput-grid">
         <div class="throughput-item" v-for="item in throughputCards" :key="item.label">
           <div class="throughput-label">{{ item.label }}</div>
-          <div class="throughput-value" :style="{ color: item.color }">{{ item.value }}</div>
+          <div class="throughput-value">{{ item.value }}</div>
           <div class="throughput-unit">{{ item.unit }}</div>
         </div>
       </div>
@@ -80,15 +83,15 @@
       <div class="latency-grid">
         <div class="latency-item">
           <div class="latency-label">P50</div>
-          <div class="latency-value" style="color: #10b981">{{ latencyData.p50.toLocaleString() }}ms</div>
+          <div class="latency-value">{{ latencyData.p50.toLocaleString() }}ms</div>
         </div>
         <div class="latency-item">
           <div class="latency-label">P95</div>
-          <div class="latency-value" style="color: #f59e0b">{{ latencyData.p95.toLocaleString() }}ms</div>
+          <div class="latency-value">{{ latencyData.p95.toLocaleString() }}ms</div>
         </div>
         <div class="latency-item">
           <div class="latency-label">P99</div>
-          <div class="latency-value" style="color: #ef4444">{{ latencyData.p99.toLocaleString() }}ms</div>
+          <div class="latency-value">{{ latencyData.p99.toLocaleString() }}ms</div>
         </div>
       </div>
       <v-chart v-if="latencyData.trend.length > 0" :option="themed(latencyChartOption)" style="height: 260px; margin-top: 12px" autoresize />
@@ -108,7 +111,7 @@
         </el-table-column>
         <el-table-column :label="t('dash.cost')" width="120" align="right">
           <template #default="{ row }">
-            <span style="font-weight: 600; color: #6366f1">${{ row.cost.toFixed(4) }}</span>
+            <span class="cost-text">${{ row.cost.toFixed(4) }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -127,7 +130,7 @@
         </el-table-column>
         <el-table-column :label="t('dash.cost')" width="120" align="right">
           <template #default="{ row }">
-            <span style="font-weight: 600; color: #6366f1">${{ row.cost.toFixed(4) }}</span>
+            <span class="cost-text">${{ row.cost.toFixed(4) }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -144,6 +147,7 @@ import { LineChart, BarChart, PieChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
 import { statsApi } from '@/api/stats'
 import { ElMessage } from 'element-plus'
+import { Coin, Connection, DataLine, Histogram, Key, TrendCharts } from '@element-plus/icons-vue'
 import { useI18n } from '@/i18n'
 import { useChartTheme } from '@/utils/chartTheme'
 
@@ -160,26 +164,27 @@ const models = ref<any[]>([])
 const channels = ref<any[]>([])
 const errorRate = ref<any[]>([])
 const latencyData = ref<any>({ p50: 0, p95: 0, p99: 0, trend: [] })
-const throughput = ref<any>({ current_qps: 0, current_rpm: 0, current_tpm: 0, peak_qps: 0, peak_rpm: 0 })
+const throughput = ref<any>({ current_qps: 0, current_rpm: 0, current_tpm: 0, peak_qps: 0, peak_rpm: 0, inflight: 0 })
 const topKeys = ref<any[]>([])
 const topTenants = ref<any[]>([])
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
 const cards = computed(() => [
-  { label: t('dash.requestsToday'), value: overview.value.requests_today ?? '-' },
-  { label: t('dash.costToday'), value: `$${(overview.value.cost_today ?? 0).toFixed(4)}` },
-  { label: t('dash.totalCost'), value: `$${(overview.value.total_cost ?? 0).toFixed(2)}` },
-  { label: t('dash.tokensToday'), value: (overview.value.tokens_today ?? 0).toLocaleString() },
-  { label: t('dash.activeKeys'), value: overview.value.active_keys ?? '-' },
-  { label: t('dash.activeChannels'), value: overview.value.active_channels ?? '-' },
+  { label: t('dash.requestsToday'), value: overview.value.requests_today ?? '-', icon: Histogram, tone: 'blue' },
+  { label: t('dash.costToday'), value: `$${(overview.value.cost_today ?? 0).toFixed(4)}`, icon: Coin, tone: 'green' },
+  { label: t('dash.totalCost'), value: `$${(overview.value.total_cost ?? 0).toFixed(2)}`, icon: TrendCharts, tone: 'violet' },
+  { label: t('dash.tokensToday'), value: (overview.value.tokens_today ?? 0).toLocaleString(), icon: DataLine, tone: 'cyan' },
+  { label: t('dash.activeKeys'), value: overview.value.active_keys ?? '-', icon: Key, tone: 'amber' },
+  { label: t('dash.activeChannels'), value: overview.value.active_channels ?? '-', icon: Connection, tone: 'blue' },
 ])
 
 const throughputCards = computed(() => [
-  { label: t('dash.currentQps'), value: throughput.value.current_qps.toFixed(2), unit: t('dash.unitQps'), color: '#6366f1' },
-  { label: t('dash.currentRpm'), value: throughput.value.current_rpm.toLocaleString(), unit: t('dash.unitRpm'), color: '#10b981' },
-  { label: t('dash.currentTpm'), value: throughput.value.current_tpm.toLocaleString(), unit: t('dash.unitTpm'), color: '#8b5cf6' },
-  { label: t('dash.peakQps'), value: throughput.value.peak_qps.toFixed(2), unit: t('dash.unitQps'), color: '#f59e0b' },
-  { label: t('dash.peakRpm'), value: throughput.value.peak_rpm.toLocaleString(), unit: t('dash.unitRpm'), color: '#ef4444' },
+  { label: t('dash.currentQps'), value: throughput.value.current_qps.toFixed(2), unit: t('dash.unitQps') },
+  { label: t('dash.currentRpm'), value: throughput.value.current_rpm.toLocaleString(), unit: t('dash.unitRpm') },
+  { label: t('dash.currentTpm'), value: throughput.value.current_tpm.toLocaleString(), unit: t('dash.unitTpm') },
+  { label: t('dash.peakQps'), value: throughput.value.peak_qps.toFixed(2), unit: t('dash.unitQps') },
+  { label: t('dash.peakRpm'), value: throughput.value.peak_rpm.toLocaleString(), unit: t('dash.unitRpm') },
+  { label: t('dash.inflight'), value: Number(throughput.value.inflight || 0).toLocaleString(), unit: t('dash.unitInflight') },
 ])
 
 const usageChartOption = computed(() => ({
@@ -192,8 +197,8 @@ const usageChartOption = computed(() => ({
     { type: 'value', name: t('dash.tokens'), position: 'right', splitLine: { show: false }, axisLabel: { color: '#64748b' } },
   ],
   series: [
-    { name: t('dash.cost'), type: 'line', smooth: true, data: usage.value.map((u: any) => u.cost), yAxisIndex: 0, itemStyle: { color: '#6366f1' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(99,102,241,0.15)' }, { offset: 1, color: 'rgba(99,102,241,0)' }] } } },
-    { name: t('dash.tokens'), type: 'line', smooth: true, data: usage.value.map((u: any) => u.total_tokens), yAxisIndex: 1, itemStyle: { color: '#10b981' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(16,185,129,0.15)' }, { offset: 1, color: 'rgba(16,185,129,0)' }] } } },
+    { name: t('dash.cost'), type: 'line', smooth: true, data: usage.value.map((u: any) => u.cost), yAxisIndex: 0, itemStyle: { color: '#3b82f6' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(59,130,246,0.18)' }, { offset: 1, color: 'rgba(59,130,246,0)' }] } } },
+    { name: t('dash.tokens'), type: 'line', smooth: true, data: usage.value.map((u: any) => u.total_tokens), yAxisIndex: 1, itemStyle: { color: '#14b8a6' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(20,184,166,0.16)' }, { offset: 1, color: 'rgba(20,184,166,0)' }] } } },
   ],
 }))
 
@@ -202,7 +207,7 @@ const modelChartOption = computed(() => ({
   grid: { top: 10, bottom: 30, left: 10, right: 10, containLabel: true },
   xAxis: { type: 'category', data: models.value.map((m: any) => m.model), axisLabel: { rotate: 30, color: '#64748b', fontSize: 11 }, axisLine: { lineStyle: { color: '#e2e8f0' } } },
   yAxis: { type: 'value', name: t('dash.cost'), splitLine: { lineStyle: { color: '#f1f5f9' } }, axisLabel: { color: '#64748b' } },
-  series: [{ type: 'bar', data: models.value.map((m: any) => m.cost), itemStyle: { color: '#6366f1', borderRadius: [4, 4, 0, 0] }, barMaxWidth: 40 }],
+  series: [{ type: 'bar', data: models.value.map((m: any) => m.cost), itemStyle: { color: '#3b82f6', borderRadius: [6, 6, 0, 0] }, barMaxWidth: 36 }],
 }))
 
 const errorChartOption = computed(() => ({
@@ -229,7 +234,7 @@ const errorChartOption = computed(() => ({
 }))
 
 const channelChartOption = computed(() => {
-  const palette = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6']
+  const palette = ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#06b6d4', '#6366f1', '#10b981', '#f43f5e']
   return {
     tooltip: { trigger: 'item', formatter: '{b}: ${c} ({d}%)' },
     series: [{
@@ -309,22 +314,61 @@ onUnmounted(() => {
 }
 
 .stat-card :deep(.el-card__body) {
-  padding: 12px 14px !important;
+  padding: 16px 16px 14px !important;
 }
+
+.stat-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stat-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.stat-icon.blue { background: #eff6ff; color: #2563eb; }
+.stat-icon.green { background: #ecfdf5; color: #059669; }
+.stat-icon.violet { background: #f5f3ff; color: #7c3aed; }
+.stat-icon.cyan { background: #ecfeff; color: #0891b2; }
+.stat-icon.amber { background: #fffbeb; color: #d97706; }
+
+:global(html.dark) .stat-icon.blue { background: rgba(37, 99, 235, 0.2); }
+:global(html.dark) .stat-icon.green { background: rgba(5, 150, 105, 0.2); }
+:global(html.dark) .stat-icon.violet { background: rgba(124, 58, 237, 0.2); }
+:global(html.dark) .stat-icon.cyan { background: rgba(8, 145, 178, 0.2); }
+:global(html.dark) .stat-icon.amber { background: rgba(217, 119, 6, 0.2); }
 
 .stat-label {
   font-size: 13px;
   color: var(--fa-text-2);
-  margin-bottom: 4px;
   white-space: nowrap;
 }
 
 .stat-value {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   color: var(--fa-text);
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
+  line-height: 1.2;
+}
+
+.muted-note {
+  font-size: 12px;
+  color: var(--fa-text-3);
+}
+
+.cost-text {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fa-text);
 }
 
 .throughput-grid {
@@ -335,22 +379,23 @@ onUnmounted(() => {
 
 .throughput-item {
   flex: 1;
-  text-align: center;
+  text-align: left;
   background: var(--fa-soft);
-  border-radius: 6px;
-  padding: 12px 8px;
+  border-radius: 12px;
+  padding: 14px 14px 12px;
 }
 
 .throughput-label {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 550;
   color: var(--fa-text-2);
   margin-bottom: 8px;
 }
 
 .throughput-value {
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   color: var(--fa-text);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -370,22 +415,24 @@ onUnmounted(() => {
 
 .latency-item {
   flex: 1;
-  text-align: center;
+  text-align: left;
   background: var(--fa-soft);
-  border-radius: 6px;
-  padding: 12px 8px;
+  border-radius: 12px;
+  padding: 14px 16px;
 }
 
 .latency-label {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 550;
   color: var(--fa-text-2);
   margin-bottom: 6px;
 }
 
 .latency-value {
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--fa-text);
   font-variant-numeric: tabular-nums;
 }
 

@@ -63,7 +63,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
-  if (!auth.token) {
+  if (!auth.signedIn) {
     if (to.name === 'Login') return
     return { name: 'Login' }
   }
@@ -71,7 +71,8 @@ router.beforeEach(async (to) => {
   try {
     await auth.ensureProfile()
   } catch {
-    return { name: 'Login' }
+    auth.logout()
+    return to.name === 'Login' ? undefined : { name: 'Login' }
   }
 
   if (auth.mustChangePassword) {

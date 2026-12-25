@@ -127,7 +127,7 @@ start() {
     cd ..
 
     sleep 3
-    if ! curl -fsS --noproxy '*' --max-time 2 "http://127.0.0.1:${BACKEND_PORT}/docs" >/dev/null ||
+    if ! curl -fsS --noproxy '*' --max-time 2 "http://127.0.0.1:${BACKEND_PORT}/livez" >/dev/null ||
        ! curl -fsS --noproxy '*' --max-time 2 "http://127.0.0.1:${FRONTEND_PORT}" >/dev/null; then
         echo "ERROR: 服务启动后未通过访问检查，请查看 ./service.sh logs" >&2
         exit 1
@@ -167,7 +167,7 @@ restart() {
 
 status() {
     local ports=("$BACKEND_PORT" "$FRONTEND_PORT")
-    local paths=("/docs" "")
+    local paths=("/livez" "")
     local index=0
     for svc in "${SERVICES[@]}"; do
         pid_file="$PID_DIR/$svc.pid"

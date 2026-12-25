@@ -3,9 +3,9 @@
 Install playwright into the local development venv. Reuses an installed Chromium
 or PLAYWRIGHT_CHROMIUM_EXECUTABLE; never downloads browsers during the check.
 """
-import json
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -62,9 +62,9 @@ async def verify_ui(username: str, password: str, tenant_token: str, tenant_ids:
             await verify_models(page, base, model, probe_model)
 
             tenant_context = await browser.new_context(locale="en-US")
-            await tenant_context.add_init_script(
-                "localStorage.setItem('token'," + json.dumps(tenant_token) + ");localStorage.setItem('locale','en');"
-            )
+            await tenant_context.add_cookies([{"name": "five_session", "value": tenant_token,
+                                               "domain": urlparse(base).hostname, "path": "/api"}])
+            await tenant_context.add_init_script("localStorage.setItem('signed_in','1');localStorage.setItem('locale','en');")
             tenant_page = await tenant_context.new_page()
             tenant_page.on("pageerror", lambda error: errors.append(str(error)))
             await tenant_page.goto(base + "/keys")

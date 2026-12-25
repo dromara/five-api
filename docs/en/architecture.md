@@ -12,9 +12,9 @@ Five API is a multi-tenant gateway in front of OpenAI, Anthropic, Gemini, DeepSe
 
 - One login per tenant. A role and its `tenant_id` cannot change after creation; the only switch for a customer's business is `Tenant.is_enabled`.
 - A platform administrator's own keys go to a hidden internal tenant (`is_system`) and never appear in customer lists. Administrators cannot create keys on a customer's behalf.
-- Management sessions are short-lived JWTs (60 minutes by default, `JWT_EXPIRE_MINUTES`). Every request re-reads the role, active flag and `token_version` from the database, so extra claims in the token are ignored; a password change or reset invalidates older sessions.
+- Management sessions are short-lived JWTs (60 minutes by default, `JWT_EXPIRE_MINUTES`). The console keeps the JWT in an HttpOnly cookie; scripts can still send the token from the login response. Every request re-reads the role, active flag and `token_version` from the database, so extra claims in the token are ignored; a password change or reset invalidates older sessions.
 - Management tokens (`fmk_`) are a second login for administrators, for scripts. They carry the account's permissions with no scopes, are revoked by a password change, a reset, disabling the account, a role change or a forced password change. Sensitive endpoints stay session-only (see [API Reference](api.md)).
-- Inference keys store only a SHA-256 hash and an 8-character prefix. The plaintext appears once, in the creation response, which is sent with `Cache-Control: no-store`.
+- Inference keys store only a SHA-256 hash and an 8-character prefix. The plaintext appears once, in the creation or reset response, which is sent with `Cache-Control: no-store`. A reset keeps the key's quota and history; the previous secret can stay valid for up to 7 days.
 - Upstream credentials are encrypted with `ENCRYPTION_KEY`; JWTs are signed with `SECRET_KEY`. The two are separate secrets and live outside the database.
 
 ## Request path
@@ -53,7 +53,7 @@ There is one billing path, the same idea as LiteLLM's: admit first, write in bat
 - Every key shares the tenant's budget. A key's own cap is optional and never adds to the tenant's balance. Revoking or creating a key does not clear spend already recorded.
 - New tenants get 120 RPM, 100,000 TPM and 10 concurrent requests by default, each adjustable to a positive number or `-1`. Rolling 5-hour, 1-day and 7-day USD caps are optional.
 - A tenant can have 100 active keys by default; key creation is limited per tenant.
-- A rejected request keeps its protocol's error shape. The three business rejections use fixed codes so clients can tell them apart: `model_not_priced` (400), `quota_exceeded` / `tenant_quota_exceeded` / `window_limit` / `tenant_window_limit` (429), `no_available_channel` (503). An exhausted budget never silently switches to a cheaper model.
+- A rejected request keeps its protocol's error shape. Business rejections use fixed codes so clients can tell them apart: `model_not_priced` (400), `quota_exceeded` / `tenant_quota_exceeded` / `window_limit` / `tenant_window_limit` / `model_budget_exceeded` / `tenant_model_budget_exceeded` (429), `duplicate_request` (409), `no_available_channel` (503). An exhausted budget never silently switches to a cheaper model.
 
 ## Channels and routing
 

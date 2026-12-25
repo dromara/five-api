@@ -72,7 +72,7 @@ async def verify(base: str, executable: str | None, output: Path):
             context = await browser.new_context(viewport={"width": 1440, "height": 1000}, locale="zh-CN",
                                                 accept_downloads=True)
             context.set_default_timeout(10000)
-            await context.add_init_script("localStorage.setItem('token', 'synthetic-ui-token'); localStorage.setItem('locale', 'zh')")
+            await context.add_init_script("localStorage.setItem('signed_in', '1'); localStorage.setItem('locale', 'zh')")
             page = await context.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))

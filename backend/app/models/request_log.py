@@ -4,8 +4,11 @@ from tortoise.models import Model
 
 class RequestLog(Model):
     id = fields.BigIntField(pk=True)
-    request_id = fields.CharField(max_length=36, index=True)
+    # One row per request: the database rejects a second charge for the same request.
+    request_id = fields.CharField(max_length=36, unique=True)
     client_request_id = fields.CharField(max_length=128, default="", index=True)
+    # The upstream's own ID for this call, quoted when raising a ticket with the vendor.
+    upstream_request_id = fields.CharField(max_length=128, default="")
     api_key_id = fields.IntField(index=True)
     tenant_id = fields.IntField(default=0, index=True)
     api_key_name = fields.CharField(max_length=128, default="")
@@ -25,6 +28,8 @@ class RequestLog(Model):
     is_stream = fields.BooleanField(default=False)
     status_code = fields.IntField(default=0)
     latency_ms = fields.IntField(default=0)
+    # Time to the first upstream event of a stream; 0 for non-streaming requests.
+    first_token_ms = fields.IntField(default=0)
     error_message = fields.TextField(default="")
     error_origin = fields.CharField(max_length=16, default="")
     upstream_status_code = fields.IntField(default=0)

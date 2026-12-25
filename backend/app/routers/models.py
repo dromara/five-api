@@ -20,6 +20,8 @@ def brief_probe(record):
     # than the suite that runs today, so the console does not set the two next to each other.
     brief["cost"] = float(record.cost) if record.cost is not None else None
     brief["stale"] = record.suite_version != SUITE_VERSIONS.get(record.kind, record.suite_version)
+    # Shown beside an inconclusive result so the reason is visible without opening the history.
+    brief["error"] = record.error or ""
     return brief
 
 

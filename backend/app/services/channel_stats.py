@@ -32,6 +32,15 @@ async def end_attempt(channel_id: int) -> None:
         logger.debug("inflight decr failed for channel %s", channel_id, exc_info=True)
 
 
+async def inflight_total(channel_ids: list[int]) -> int:
+    """Upstream calls in progress across these channels."""
+    if not channel_ids:
+        return 0
+    r = await dependencies.get_redis()
+    values = await r.mget([f"{INFLIGHT_PREFIX}{channel_id}" for channel_id in channel_ids])
+    return sum(max(int(value or 0), 0) for value in values)
+
+
 async def record_latency(channel_id: int, latency_ms: float) -> None:
     try:
         r = await dependencies.get_redis()
@@ -51,8 +60,8 @@ async def load_scores(channel_ids: list[int], strategy: str) -> dict[int, float]
     scores: dict[int, float] = {}
     try:
         r = await dependencies.get_redis()
-        for channel_id in channel_ids:
-            raw = await r.get(f"{prefix}{channel_id}")
+        values = await r.mget([f"{prefix}{channel_id}" for channel_id in channel_ids])
+        for channel_id, raw in zip(channel_ids, values):
             scores[channel_id] = max(float(raw), 0.0) if raw is not None else 0.0
     except Exception:
         logger.debug("channel stats read failed", exc_info=True)

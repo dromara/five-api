@@ -19,7 +19,7 @@
               <el-option v-for="type in types" :key="type" :label="t(`alerts.type_${type}` as 'alerts.type_feishu')" :value="type" />
             </el-select>
             <el-input v-model="hook.name" :placeholder="t('alerts.name')" class="hook-name" />
-            <el-input v-model="hook.url" :placeholder="t('alerts.url')" class="hook-url" />
+            <el-input v-model="hook.url" :placeholder="hook.type === 'email' ? t('alerts.emailTo') : t('alerts.url')" class="hook-url" />
             <el-input
               v-if="hook.type === 'feishu' || hook.type === 'dingtalk'"
               v-model="hook.secret"
@@ -47,6 +47,9 @@
             <el-checkbox v-model="form.events.channel">{{ t('alerts.channel') }}</el-checkbox>
           </div>
           <div class="event-row">
+            <el-checkbox v-model="form.events.key_expiry">{{ t('alerts.keyExpiry') }}</el-checkbox>
+          </div>
+          <div class="event-row">
             <el-checkbox v-model="form.events.errors">{{ t('alerts.errors') }}</el-checkbox>
             <el-input-number v-model="errorPct" :min="5" :max="100" :step="5" size="small" />
             <span class="muted">% · {{ t('alerts.minRequests') }}</span>
@@ -70,7 +73,7 @@ import { useDelayedFlag } from '@/utils/delayedFlag'
 const { t } = useI18n()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.isPlatformAdmin)
-const types: WebhookType[] = ['feishu', 'dingtalk', 'wecom', 'generic']
+const types: WebhookType[] = ['feishu', 'dingtalk', 'wecom', 'slack', 'email', 'generic']
 const loading = ref(false)
 const showMask = useDelayedFlag(loading)
 const saving = ref(false)
@@ -78,7 +81,7 @@ const testing = ref('')
 const form = reactive<AlertSettings>({
   enabled: false,
   webhooks: [],
-  events: { budget: true, channel: true, errors: true },
+  events: { budget: true, channel: true, errors: true, key_expiry: true },
   budget_threshold: 0.9,
   error_threshold: 0.5,
   error_min_requests: 20,

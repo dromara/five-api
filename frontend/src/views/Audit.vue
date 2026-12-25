@@ -37,7 +37,34 @@
       />
     </el-dialog>
 
-    <div class="audit-layout">
+    <el-tabs v-model="pageTab" @tab-change="onTab">
+      <el-tab-pane :label="t('audit.tabRequests')" name="requests" />
+      <el-tab-pane :label="t('audit.tabEvents')" name="events" />
+    </el-tabs>
+
+    <el-card v-if="pageTab === 'events'" shadow="never" v-loading="loadingEvents">
+      <div class="event-filters">
+        <el-input v-model="eventAction" :placeholder="t('audit.eventAction')" clearable style="width: 180px" @keyup.enter="loadEvents(true)" />
+        <el-button type="primary" @click="loadEvents(true)">{{ t('common.search') }}</el-button>
+      </div>
+      <el-table :data="events" size="small" :empty-text="t('audit.eventsEmpty')">
+        <el-table-column :label="t('common.time')" width="170">
+          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column prop="actor" :label="t('audit.eventActor')" width="120" />
+        <el-table-column prop="action" :label="t('audit.eventAction')" width="160" />
+        <el-table-column prop="tenant" :label="t('logs.tenant')" width="120" />
+        <el-table-column :label="t('audit.eventDetail')" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ eventDetail(row.detail) }}</template>
+        </el-table-column>
+      </el-table>
+      <div class="cursor-pager">
+        <el-button :disabled="!eventStack.length" @click="newerEvents">{{ t('logs.newer') }}</el-button>
+        <el-button :disabled="events.length < 50" @click="olderEvents">{{ t('logs.older') }}</el-button>
+      </div>
+    </el-card>
+
+    <div v-show="pageTab === 'requests'" class="audit-layout">
       <el-card shadow="never" class="people-card" v-loading="loadingPeople">
         <div class="card-title">{{ t('audit.people') }}</div>
         <el-input v-model="keyQuery" :placeholder="t('audit.search')" clearable class="key-search" />
@@ -69,6 +96,7 @@
               </p>
               <p v-if="!loadingRequests && requests.length" class="case-count">{{ reportRange }}</p>
               <p v-if="!aiEnabled" class="case-count">{{ t('audit.needSwitch') }}</p>
+              <p class="case-count">{{ t('audit.referenceOnly') }}</p>
             </div>
             <div class="case-actions">
               <el-button v-if="requests.length" :disabled="reviewing" @click="showReport">
@@ -242,6 +270,12 @@ const selectedId = ref<number | null>(null)
 const openRows = ref<Record<string, boolean>>({})
 // Request details stay out of the way: the list is folded and the report lists only what needs a look.
 const listOpen = ref(false)
+const pageTab = ref('requests')
+const events = ref<any[]>([])
+const loadingEvents = ref(false)
+const eventAction = ref('')
+const eventBefore = ref<number | null>(null)
+const eventStack = ref<(number | null)[]>([])
 const showAllRows = ref(false)
 
 const selectedPerson = computed(() => people.value.find(person => person.api_key_id === selectedId.value) || null)
@@ -427,11 +461,11 @@ const categoryLabels = {
 } as const
 
 function verdictDetail(value: string) {
-  if (value === 'clear') return t('audit.resultClear')
+  if (value === 'clear') return `${t('audit.resultClear')} · ${t('audit.referenceOnly')}`
   if (String(value || '').startsWith('flagged:')) {
     const category = value.slice('flagged:'.length)
     const key = categoryLabels[category as keyof typeof categoryLabels] ?? categoryLabels.other
-    return t('audit.resultFlagged', { category: t(key) })
+    return `${t('audit.resultFlagged', { category: t(key) })} · ${t('audit.referenceOnly')}`
   }
   if (value === 'unavailable') return t('audit.resultUnavailable')
   if (value === 'skipped') return t('audit.resultSkipped')
@@ -633,6 +667,44 @@ async function reviewKey() {
 
 onUnmounted(stopClock)
 
+function eventDetail(detail: unknown) {
+  if (detail == null || detail === '') return '-'
+  return typeof detail === 'string' ? detail : JSON.stringify(detail)
+}
+
+async function loadEvents(reset = false) {
+  if (reset) { eventBefore.value = null; eventStack.value = [] }
+  loadingEvents.value = true
+  try {
+    const params: Record<string, any> = { size: 50 }
+    if (eventBefore.value) params.before_id = eventBefore.value
+    if (eventAction.value.trim()) params.action = eventAction.value.trim()
+    const data = await auditApi.events(params)
+    events.value = data.items
+  } catch {
+    ElMessage.error(t('audit.loadFailed'))
+  } finally {
+    loadingEvents.value = false
+  }
+}
+
+function onTab(name: string | number) {
+  if (name === 'events' && !events.value.length) loadEvents(true)
+}
+
+function olderEvents() {
+  const last = events.value[events.value.length - 1]
+  if (!last) return
+  eventStack.value.push(eventBefore.value)
+  eventBefore.value = last.id
+  loadEvents()
+}
+
+function newerEvents() {
+  eventBefore.value = eventStack.value.pop() ?? null
+  loadEvents()
+}
+
 onMounted(async () => {
   try {
     const security = await securityApi.get()
@@ -645,6 +717,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.event-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.cursor-pager { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .views-hint {
   margin: 0 0 12px;
   color: #667085;

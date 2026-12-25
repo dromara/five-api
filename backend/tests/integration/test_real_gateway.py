@@ -11,7 +11,7 @@ from tortoise import connections
 
 from app.main import create_app
 from app.models import APIKey, Channel, ModelPrice, RequestLog, Settlement, Tenant, UsageDaily, User
-from app.services import settlements
+from app.services import fast_billing, settlements
 from app.services.auth import hash_api_key, hash_password
 from app.services.spend_windows import record_settlement_spend, window_spend
 from tests.integration.conftest import serve
@@ -53,6 +53,15 @@ async def eventually(predicate, timeout=5):
             await asyncio.sleep(0.02)
 
 
+async def written_log():
+    """The integration server does not run the flush loop, so commit queued charges here."""
+    async def ready_log():
+        await fast_billing.flush_once()
+        return await RequestLog.exists()
+    await eventually(ready_log)
+    return await RequestLog.get()
+
+
 async def test_real_http_stream_and_client_cancellation_releases_leases(gateway_url, mock_redis):
     async def chat():
         async def events():
@@ -67,8 +76,7 @@ async def test_real_http_stream_and_client_cancellation_releases_leases(gateway_
                 assert stream.status_code == 200
                 line = await anext(stream.aiter_lines())
                 assert "hello" in line
-        await eventually(lambda: Settlement.filter(state="settled").exists())
-        log = await RequestLog.get()
+        log = await written_log()
         assert log.status_code == 499 and log.completion_tokens > 0
         assert await mock_redis.zcard(f"five:concurrency:tenant:{tenant.id}") == 0
         assert await settlements.occupied("tenant", tenant.id) == 0
@@ -89,8 +97,7 @@ async def test_hang_up_after_final_event_is_a_success(gateway_url):
                 async for line in stream.aiter_lines():
                     if line == "data: [DONE]":
                         break
-        await eventually(lambda: Settlement.filter(state="settled").exists())
-        log = await RequestLog.get()
+        log = await written_log()
         assert log.status_code == 200 and log.usage_source == "upstream"
         assert log.cost == Decimal("0.000035")
 
@@ -114,7 +121,7 @@ async def test_first_byte_failure_fails_over_with_real_http(gateway_url):
             result = await client.post(gateway_url + "/v1/chat/completions",
                                        json={**BODY, "stream": True}, headers=headers(raws[0]))
         assert result.status_code == 200 and "[DONE]" in result.text
-        log = await RequestLog.get()
+        log = await written_log()
         assert log.failed_over and log.usage_source == "upstream"
         assert log.cost == Decimal("0.000035")
 
@@ -144,7 +151,7 @@ async def test_disconnect_after_first_byte_does_not_replay_upstream(gateway_url)
                                        json={**BODY, "stream": True}, headers=headers(raw))
         assert result.status_code == 200 and "hello" in result.text and "error" in result.text
         assert calls == ["first"]
-        log = await RequestLog.get()
+        log = await written_log()
         assert log.status_code == 502 and log.usage_source == "estimated"
 
 
@@ -173,7 +180,7 @@ async def test_real_lua_tenant_shared_limits_and_ttl(gateway_url, mock_redis):
                 assert result.status_code == 200
             denied = await client.post(gateway_url + "/v1/chat/completions", json=BODY, headers=headers(raws[0]))
         assert denied.status_code == 429 and denied.json()["error"]["code"] == "tenant_rpm_limit"
-        ttl = await mock_redis.ttl(f"five:rpm:tenant:{tenant.id}")
+        ttl = await mock_redis.ttl(f"five:rpm:tenant:{tenant.id}:w")
         assert 0 < ttl <= 60
 
 
@@ -187,15 +194,14 @@ async def test_mysql_transaction_failure_and_recovery(gateway_url):
         async with httpx.AsyncClient(trust_env=False, timeout=5) as client:
             result = await client.post(gateway_url + "/v1/chat/completions", json=BODY, headers=headers(raws[0]))
         assert result.status_code == 200
+        with pytest.raises(Exception):
+            await fast_billing.flush_once()
         assert (await Tenant.get(id=tenant.id)).quota_used == 0
         assert (await APIKey.get(name="real-0")).quota_used == 0
         assert await RequestLog.all().count() == await UsageDaily.all().count() == 0
-        record = await Settlement.get()
-        assert record.state == "pending"
+        assert await fast_billing.backlog() == 1
         await connection.execute_script("ALTER TABLE tenants DROP CHECK reject_test_debit;")
-        await Settlement.filter(id=record.id).update(next_retry_at=None)
-        await settlements.recover_once()
-        await settlements.recover_once()
+        assert await fast_billing.flush_once() == 1
         assert (await Tenant.get(id=tenant.id)).quota_used == Decimal("0.000035")
         assert (await UsageDaily.get()).request_count == 1
 

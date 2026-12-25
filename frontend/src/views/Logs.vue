@@ -7,8 +7,8 @@
       </div>
     </div>
 
-    <el-card shadow="never" style="margin-bottom: 20px">
-      <el-form :inline="true" :model="filters" style="padding: 20px 20px 0">
+    <el-card shadow="never" class="filter-card">
+      <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item :label="t('common.model')">
           <el-input v-model="filters.model" placeholder="gpt-4o" clearable style="width: 150px" />
         </el-form-item>
@@ -28,6 +28,11 @@
           <el-select v-model="filters.error_origin" clearable :placeholder="t('common.all')" style="width: 140px">
             <el-option :label="t('origin.gateway')" value="gateway" />
             <el-option :label="t('origin.channel')" value="channel" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('logs.channel')">
+          <el-select v-model="filters.channel_id" clearable filterable :placeholder="t('common.all')" style="width: 160px">
+            <el-option v-for="channel in channelOptions" :key="channel.id" :label="channel.name" :value="channel.id" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('logs.result')">
@@ -102,6 +107,20 @@
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
+        <el-table-column :label="t('logs.requestId')" min-width="150">
+          <template #default="{ row }">
+            <span class="request-id">
+              <code>{{ row.request_id }}</code>
+              <el-button link type="primary" @click.stop="copyId(row.request_id)">{{ t('logs.copyId') }}</el-button>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.has_audit" link type="primary" @click.stop="viewBody(row)">{{ t('logs.viewRequest') }}</el-button>
+            <span v-else class="muted">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="status_code" :label="t('common.status')" width="72" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status_code === 200 ? 'success' : 'danger'" size="small" round>{{ row.status_code }}</el-tag>
@@ -116,7 +135,7 @@
       </el-table>
 
       <el-pagination
-        v-if="total > 0"
+        v-if="total > 0 && total <= 10000"
         style="margin-top: 16px; justify-content: flex-end"
         :current-page="page"
         :page-size="20"
@@ -124,6 +143,11 @@
         layout="total, prev, pager, next"
         @current-change="(p: number) => { page = p; load() }"
       />
+      <div v-else-if="total > 10000" class="cursor-pager">
+        <span>{{ t('logs.deepPage', { total }) }}</span>
+        <el-button :disabled="!cursorStack.length" @click="newerLogs">{{ t('logs.newer') }}</el-button>
+        <el-button :disabled="logs.length < 20" @click="olderLogs">{{ t('logs.older') }}</el-button>
+      </div>
     </el-card>
 
     <el-drawer v-model="drawerVisible" :title="t('logs.detail')" size="640px">
@@ -132,7 +156,9 @@
           <el-descriptions :column="1" border>
             <el-descriptions-item :label="t('logs.requestId')">
               <code style="font-size: 12px">{{ detail.request_id }}</code>
+              <el-button link type="primary" @click="copyId(detail.request_id)">{{ t('logs.copyId') }}</el-button>
             </el-descriptions-item>
+            <el-descriptions-item v-if="detail.upstream_request_id" :label="t('logs.upstreamRequestId')">{{ detail.upstream_request_id }}</el-descriptions-item>
             <el-descriptions-item :label="t('logs.auditTitle')">
               <el-button v-if="detail.has_audit" link type="primary" @click="openAudit">{{ t('logs.viewRequest') }}</el-button>
               <span v-else class="muted">{{ t('logs.auditEmpty') }}</span>
@@ -151,6 +177,7 @@
             </el-descriptions-item>
             <el-descriptions-item :label="t('logs.failover')">{{ detail.failed_over ? t('common.yes') : t('common.no') }}</el-descriptions-item>
             <el-descriptions-item :label="t('logs.latency')">{{ detail.latency_ms }}ms</el-descriptions-item>
+            <el-descriptions-item v-if="detail.first_token_ms" :label="t('logs.firstToken')">{{ detail.first_token_ms }}ms</el-descriptions-item>
             <el-descriptions-item :label="t('logs.ip')">{{ detail.ip_address }}</el-descriptions-item>
             <el-descriptions-item :label="t('common.time')">{{ detail.created_at }}</el-descriptions-item>
             <el-descriptions-item :label="t('logs.mark')">
@@ -167,16 +194,16 @@
           <div class="token-grid">
             <div class="token-card">
               <div class="token-card-label">{{ t('logs.inputTokens') }}</div>
-              <div class="token-card-value" style="color: #6366f1">{{ detail.prompt_tokens.toLocaleString() }}</div>
+              <div class="token-card-value token-input">{{ detail.prompt_tokens.toLocaleString() }}</div>
             </div>
             <div class="token-card">
               <div class="token-card-label">{{ t('logs.outputTokens') }}</div>
-              <div class="token-card-value" style="color: #10b981">{{ detail.completion_tokens.toLocaleString() }}</div>
+              <div class="token-card-value token-output">{{ detail.completion_tokens.toLocaleString() }}</div>
             </div>
             <div class="token-card">
               <div class="token-card-label">{{ t('logs.cachedTokens') }}</div>
               <div class="token-card-value">
-                <span :style="{ color: detail.cached_tokens > 0 ? '#f59e0b' : '#cbd5e1' }">
+                <span :class="detail.cached_tokens > 0 ? 'token-cache' : 'token-miss'">
                   {{ detail.cached_tokens.toLocaleString() }}
                 </span>
                 <el-tag v-if="detail.cached_tokens > 0" size="small" type="success" round style="margin-left: 6px; font-size: 10px">HIT</el-tag>
@@ -250,7 +277,10 @@
             <template v-if="detail.upstream_status_code || detail.upstream_error">
               <div><span class="error-key">{{ t('common.status') }}</span> {{ detail.upstream_status_code || '-' }}</div>
               <div><span class="error-key">{{ t('logs.channel') }}</span> {{ detail.channel_name || '-' }} · {{ originLabel(detail.error_origin) }}</div>
-              <pre class="audit-block">{{ detail.upstream_error }}</pre>
+              <pre class="audit-block">{{ shownUpstreamError }}</pre>
+              <el-button v-if="(detail.upstream_error || '').length > 400" link type="primary" @click="errorOpen = !errorOpen">
+                {{ errorOpen ? t('logs.collapse') : t('logs.expand') }}
+              </el-button>
             </template>
             <div v-else class="muted">{{ t('logs.noUpstream') }}</div>
           </div>
@@ -269,14 +299,14 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { logsApi } from '@/api/logs'
-import { useAuthStore } from '@/stores/auth'
+import { channelsApi } from '@/api/channels'
+import { copyWithCommand } from '@/utils/copyText'
 import { useI18n } from '@/i18n'
 
 const { t, locale } = useI18n()
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 
-const auth = useAuthStore()
 const logs = ref<any[]>([])
 const loading = ref(false)
 const total = ref(0)
@@ -313,8 +343,17 @@ const filters = ref({
   model: '',
   api_key_name: '',
   tenant_name: '',
+  channel_id: null as number | null,
   result: '' as '' | 'success' | 'error',
   error_origin: '',
+})
+const channelOptions = ref<{ id: number; name: string }[]>([])
+const cursorStack = ref<(number | null)[]>([])
+const beforeId = ref<number | null>(null)
+const errorOpen = ref(false)
+const shownUpstreamError = computed(() => {
+  const text = detail.value?.upstream_error || ''
+  return errorOpen.value || text.length <= 400 ? text : text.slice(0, 400) + '…'
 })
 
 function originLabel(origin: string) {
@@ -335,9 +374,11 @@ async function load() {
   loading.value = true
   try {
     const params: any = { page: page.value, size: 20 }
+    if (beforeId.value) params.before_id = beforeId.value
     if (filters.value.model) params.model = filters.value.model
     if (filters.value.api_key_name.trim()) params.api_key_name = filters.value.api_key_name.trim()
     if (filters.value.tenant_name.trim()) params.tenant_name = filters.value.tenant_name.trim()
+    if (filters.value.channel_id) params.channel_id = filters.value.channel_id
     if (filters.value.result) params.result = filters.value.result
     if (filters.value.error_origin) params.error_origin = filters.value.error_origin
     if (dateRange.value) {
@@ -366,6 +407,7 @@ async function exportCsv() {
     if (f.tenant_name.trim()) params.tenant_name = f.tenant_name.trim()
     if (f.result) params.result = f.result
     if (f.error_origin) params.error_origin = f.error_origin
+    if (f.channel_id) params.channel_id = f.channel_id
     if (dateRange.value) {
       params.start = dayjs(dateRange.value[0]).startOf('day').toISOString()
       params.end = dayjs(dateRange.value[1]).endOf('day').toISOString()
@@ -389,12 +431,38 @@ async function exportCsv() {
 
 function search() {
   page.value = 1
+  beforeId.value = null
+  cursorStack.value = []
   load()
+}
+
+function olderLogs() {
+  const last = logs.value[logs.value.length - 1]
+  if (!last) return
+  cursorStack.value.push(beforeId.value)
+  beforeId.value = last.id
+  load()
+}
+
+function newerLogs() {
+  beforeId.value = cursorStack.value.pop() ?? null
+  load()
+}
+
+function copyId(value: string) {
+  if (copyWithCommand(value)) ElMessage.success(t('common.copied'))
+  else ElMessage.error(t('logs.copyFailed'))
+}
+
+async function viewBody(row: any) {
+  await showDetail(row)
+  if (detail.value?.has_audit) await openAudit()
 }
 
 async function showDetail(row: any) {
   auditVisible.value = false
   auditText.value = ''
+  errorOpen.value = false
   drawerVisible.value = true
   detailLoading.value = true
   try {
@@ -422,7 +490,19 @@ async function openAudit() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  load()
+  try {
+    const first = await channelsApi.list(1, 100)
+    const items = [...first.items]
+    for (let next = 2; items.length < first.total && first.items.length; next++) {
+      const pageResult = await channelsApi.list(next, 100)
+      if (!pageResult.items.length) break
+      items.push(...pageResult.items)
+    }
+    channelOptions.value = items.map((channel: any) => ({ id: channel.id, name: channel.name }))
+  } catch { /* the filter stays empty */ }
+})
 </script>
 
 <style scoped>
@@ -453,9 +533,11 @@ onMounted(load)
   font-weight: 600;
 }
 
-.token-input { color: #6366f1; font-variant-numeric: tabular-nums; }
-.token-output { color: #10b981; font-variant-numeric: tabular-nums; }
-.token-cache { color: #f59e0b; font-variant-numeric: tabular-nums; font-size: 13px; }
+.filter-card { margin-bottom: 16px; }
+.filter-form { padding: 4px 2px 0; }
+.token-input { color: #2563eb; font-variant-numeric: tabular-nums; }
+.token-output { color: #0f766e; font-variant-numeric: tabular-nums; }
+.token-cache { color: #b45309; font-variant-numeric: tabular-nums; font-size: 13px; }
 .token-miss { color: var(--fa-border); }
 
 .token-section-title {
@@ -524,8 +606,12 @@ onMounted(load)
 }
 
 .cost-highlight {
-  color: #6366f1;
+  color: var(--fa-text);
 }
+
+.request-id { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.request-id code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.cursor-pager { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: var(--fa-text-2); }
 
 .breakdown {
   width: 100%;
@@ -544,7 +630,7 @@ onMounted(load)
 }
 
 .breakdown .saving td {
-  color: #10b981;
+  color: #0f766e;
 }
 
 .audit-label {

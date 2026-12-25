@@ -15,8 +15,31 @@
       <div class="summary-item"><span>{{ t('channels.models') }}</span><strong>{{ modelCount }}</strong></div>
     </div>
 
-    <el-card shadow="never">
-      <el-table :data="channels" v-loading="loading" stripe>
+    <el-card shadow="never" class="table-card">
+      <div class="channel-toolbar">
+        <el-input v-model="query" :placeholder="t('channels.search')" clearable style="width: 220px" />
+        <el-select v-model="protocolFilter" :placeholder="t('channels.protocol')" clearable style="width: 160px">
+          <el-option :label="t('channels.openai')" value="openai" />
+          <el-option :label="t('channels.anthropic')" value="anthropic" />
+        </el-select>
+        <el-select v-model="healthFilter" :placeholder="t('channels.health')" clearable style="width: 140px">
+          <el-option :label="t('channels.healthy')" value="healthy" />
+          <el-option :label="t('channels.unhealthy')" value="unhealthy" />
+          <el-option :label="t('channels.unknown')" value="unknown" />
+        </el-select>
+        <template v-if="auth.isPlatformAdmin && selected.length">
+          <span class="muted-text">{{ t('channels.selected', { n: selected.length }) }}</span>
+          <el-button size="small" :loading="batching" @click="batchEnabled(true)">{{ t('channels.batchEnable') }}</el-button>
+          <el-button size="small" :loading="batching" @click="batchEnabled(false)">{{ t('channels.batchDisable') }}</el-button>
+          <el-popconfirm :title="t('channels.batchDeleteConfirm', { n: selected.length })" @confirm="batchDelete">
+            <template #reference>
+              <el-button size="small" type="danger" plain :loading="batching">{{ t('common.delete') }}</el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </div>
+      <el-table :data="shown" v-loading="loading" stripe row-key="id" @selection-change="(rows: any[]) => (selected = rows)">
+        <el-table-column v-if="auth.isPlatformAdmin" type="selection" width="42" reserve-selection />
         <el-table-column prop="id" :label="t('common.id')" width="60" />
         <el-table-column prop="name" :label="t('common.name')" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
@@ -36,7 +59,7 @@
           <template #default="{ row }">
             <div class="health-cell" :class="{ unknown: !healthMap[row.id], unhealthy: healthMap[row.id] && !healthMap[row.id].healthy }">
               <span class="health-dot" />
-              <span>{{ !healthMap[row.id] ? t('channels.unknown') : healthMap[row.id].healthy ? t('channels.healthy') : t('channels.unhealthy') }}</span>
+              <span>{{ !healthMap[row.id] ? t('channels.unknown') : !healthMap[row.id].healthy ? t('channels.unhealthy') : healthMap[row.id].recovering ? t('channels.recovering') : t('channels.healthy') }}</span>
             </div>
             <div v-if="row.key_count > 1" class="key-pool">
               {{ t('channels.keyPool', { ready: row.key_count - (healthMap[row.id]?.keys_cooling || 0), total: row.key_count }) }}
@@ -82,13 +105,12 @@
       </el-table>
 
       <el-pagination
-        v-if="total > 0"
+        v-if="filtered.length > 0"
         style="margin-top: 16px; justify-content: flex-end"
-        :current-page="page"
-        :page-size="20"
-        :total="total"
+        v-model:current-page="page"
+        :page-size="PAGE_SIZE"
+        :total="filtered.length"
         layout="total, prev, pager, next"
-        @current-change="(p: number) => { page = p; load() }"
       />
     </el-card>
 
@@ -252,7 +274,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { channelsApi } from '@/api/channels'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
@@ -281,7 +303,13 @@ const editingId = ref<number | null>(null)
 const formRef = ref<FormInstance>()
 const mappingRows = ref<MappingRow[]>([])
 const pricingRows = ref<PricingRow[]>([])
-const healthMap = ref<Record<number, { healthy: boolean; fail_count: number; disabled_at: number | null; keys_total?: number; keys_cooling?: number }>>({})
+const PAGE_SIZE = 20
+const query = ref('')
+const protocolFilter = ref('')
+const healthFilter = ref('')
+const selected = ref<any[]>([])
+const batching = ref(false)
+const healthMap = ref<Record<number, { recovering?: boolean; healthy: boolean; fail_count: number; disabled_at: number | null; keys_total?: number; keys_cooling?: number }>>({})
 const fetchingModels = ref(false)
 const providerUrlExamples: Record<string, string> = {
   openai: 'https://api.openai.com',
@@ -300,6 +328,19 @@ const emptyForm = () => ({
   priority: 0, weight: 1, timeout: 120, max_retries: 1, price_multiplier: 1,
 })
 const form = ref(emptyForm())
+function healthState(id: number) {
+  const health = healthMap.value[id]
+  return !health ? 'unknown' : health.healthy ? 'healthy' : 'unhealthy'
+}
+const filtered = computed(() => {
+  const words = query.value.trim().toLowerCase()
+  return channels.value.filter(channel =>
+    (!words || channel.name.toLowerCase().includes(words))
+    && (!protocolFilter.value || (channel.protocols || [channel.provider]).includes(protocolFilter.value))
+    && (!healthFilter.value || healthState(channel.id) === healthFilter.value))
+})
+const shown = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+watch([query, protocolFilter, healthFilter], () => { page.value = 1 })
 const enabledCount = computed(() => channels.value.filter(channel => channel.is_enabled).length)
 const pricingModelOptions = computed(() => [
   ...new Set([...form.value.models, ...mappingRows.value.map(row => row.to.trim()).filter(Boolean)]),
@@ -379,8 +420,14 @@ function collectRows(): string | null {
 async function load() {
   loading.value = true
   try {
-    const res = await channelsApi.list(page.value)
-    channels.value = res.items
+    // Every page is loaded, so search, filters and the summary cover all channels.
+    let res = await channelsApi.list(1, 100)
+    const items = [...res.items]
+    for (let next = 2; items.length < res.total && res.items.length; next++) {
+      res = await channelsApi.list(next, 100)
+      items.push(...res.items)
+    }
+    channels.value = items
     total.value = res.total
     await loadHealth()
   } catch (error) {
@@ -388,6 +435,31 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** One request per channel, so a refusal (a channel some key is bound to) does not stop the rest. */
+async function batch(action: (id: number) => Promise<unknown>) {
+  batching.value = true
+  const failed: string[] = []
+  for (const row of selected.value) {
+    try {
+      await action(row.id)
+    } catch (error) {
+      failed.push(`${row.name}: ${apiError(error, t('common.saveFailed'))}`)
+    }
+  }
+  batching.value = false
+  if (failed.length) ElMessage.error({ message: t('channels.batchFailed', { list: failed.join('; ') }), duration: 8000 })
+  else ElMessage.success(t('common.saved'))
+  await load()
+}
+
+function batchEnabled(enabled: boolean) {
+  return batch(id => channelsApi.update(id, { is_enabled: enabled }))
+}
+
+function batchDelete() {
+  return batch(id => channelsApi.remove(id))
 }
 
 async function loadHealth() {
@@ -510,6 +582,7 @@ onMounted(load)
 </script>
 
 <style scoped>
+.channel-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 16px 12px; }
 .channel-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -524,8 +597,9 @@ onMounted(load)
   min-height: 70px;
   padding: 16px 18px;
   border: 1px solid var(--fa-border);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.82);
+  border-radius: 14px;
+  background: var(--fa-bg);
+  box-shadow: var(--fa-shadow);
 }
 
 .summary-item span {

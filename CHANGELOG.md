@@ -2,6 +2,37 @@
 
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。打 `v*` tag 后，GitHub Actions 会把对应段落发成 Release，并推送镜像到 `ghcr.io/dromara/five-api`。
 
+## [Unreleased]
+
+## [0.11.0] - 2026-12-25
+
+### 新增
+
+- 推理请求支持 `Idempotency-Key`。同一把 Key 重复提交时返回 409 `duplicate_request`，不会再扣一次。
+- Key 和租户可以按模型设置本月美元上限（`model_budgets`）。
+- `/livez` 用于存活探针，`/readyz` 与 `/healthz` 一样检查 MySQL 和 Redis。镜像探针改为 `/livez`。
+- 请求日志记录上游请求 ID 和首字延迟；网关把自身请求 ID 传给上游。
+- Key 可以原地重置密钥，宽限期最多 7 天。
+- 告警支持 Slack 和邮件；7 天内到期的 Key 每天汇总。邮件需要配置 SMTP。
+- 审计页增加「管理事件」，接口为 `GET /api/management-events`。
+- 模型售价可导出 JSON，并用 `POST /api/model-prices/bulk` 按模型名写入。
+- 渠道熔断恢复后先按比例放行，连续成功后才恢复全量。
+
+### 变更
+
+- 控制台界面重做：顶栏品牌、浅色侧栏选中态、概览指标卡和模型广场卡片，登录页同步调整。
+- 控制台会话改为 HttpOnly Cookie。脚本仍可使用登录返回的 JWT。
+- `/docs`、`/redoc`、`/openapi.json` 默认关闭，`API_DOCS=true` 时打开。
+- JSON 请求体默认上限 32 MB，上传 100 MB。
+- 审计正文加密保存；旧的明文记录仍可读取。
+- RPM 改为滑动窗口。
+- AI 审查把摘录标成数据而不是指令，页面标明结论只作参考。
+- 渠道列表可搜索、筛选和批量启停；日志可按渠道筛选，超过 10000 条时改用游标翻页。
+
+### 迁移
+
+- 迁移 31：`request_logs.request_id` 唯一。已重复的行改名为 `dup-<行号>`。新增模型额度列、首字延迟、上游请求 ID，以及 `usage_daily (tenant_id, day)` 索引。大表索引使用在线 DDL。
+
 ## [0.10.0]
 
 ### 新增

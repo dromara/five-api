@@ -1,13 +1,17 @@
+import json
+import logging
 from decimal import Decimal
 
 from app.services.management_events import audit_mutation
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.models import User, Channel, ModelPrice
-from app.schemas.model_price import ModelPriceCreate, ModelPriceResponse, ModelPriceUpdate
+from app import dependencies
+from app.models import User, Channel, ModelPrice, RequestLog
+from app.schemas.model_price import ModelPriceBulk, ModelPriceCreate, ModelPriceResponse, ModelPriceUpdate
 from app.services.auth import require_platform_admin
 
 router = APIRouter(prefix="/api/model-prices", tags=["model-prices"])
+logger = logging.getLogger(__name__)
 
 
 def _to_response(mp: ModelPrice) -> ModelPriceResponse:
@@ -46,6 +50,85 @@ async def list_model_prices(
     return {"total": total, "items": [_to_response(mp) for mp in items]}
 
 
+# The log scan reads up to 200k rows, so its result is shared by every page load for a while.
+UNPRICED_CACHE = "five:unpriced_usage"
+UNPRICED_CACHE_SECONDS = 300
+
+
+async def _unpriced_usage(since) -> dict[str, dict]:
+    """Requests of the last 7 days whose cost breakdown hit an unpriced bucket, per model."""
+    redis = None
+    try:
+        redis = await dependencies.get_redis()
+        if cached := await redis.get(UNPRICED_CACHE):
+            return json.loads(cached)
+    except Exception:
+        logger.exception("Unpriced usage cache unavailable")
+    usage: dict[str, dict] = {}
+    last_id = scanned = 0
+    while scanned < 200_000:
+        chunk = await RequestLog.filter(created_at__gte=since, id__gt=last_id).order_by("id").limit(2000).values(
+            "id", "model_requested", "cost", "cost_detail")
+        if not chunk:
+            break
+        scanned += len(chunk)
+        last_id = chunk[-1]["id"]
+        for log in chunk:
+            detail = log["cost_detail"]
+            if isinstance(detail, dict) and detail.get("unpriced"):
+                entry = usage.setdefault(log["model_requested"], {"requests": 0, "cost": 0.0, "buckets": []})
+                entry["requests"] += 1
+                entry["cost"] += float(log["cost"] or 0)
+                entry["buckets"] = sorted({*entry["buckets"], *detail["unpriced"]})
+    if redis is not None:
+        try:
+            await redis.set(UNPRICED_CACHE, json.dumps(usage), ex=UNPRICED_CACHE_SECONDS)
+        except Exception:
+            logger.exception("Unpriced usage cache unavailable")
+    return usage
+
+
+EXPORT_FIELDS = ("model", "prompt_price", "completion_price", "cached_price", "cache_write_price",
+                 "request_price", "tiers", "time_windows", "currency", "is_active")
+
+
+@router.get("/export")
+async def export_model_prices(_: User = Depends(require_platform_admin)):
+    """Every price in the shape POST /bulk accepts."""
+    return [_to_response(mp).model_dump(mode="json", include=set(EXPORT_FIELDS))
+            for mp in await ModelPrice.all().order_by("model")]
+
+
+@router.post("/bulk")
+@audit_mutation("price.bulk")
+async def bulk_upsert_model_prices(body: ModelPriceBulk, _: User = Depends(require_platform_admin)):
+    """Create or update by model name, all or nothing. Fields left out of an update are kept."""
+    names = [item.model for item in body.items]
+    if len(set(names)) != len(names):
+        raise HTTPException(status_code=422, detail="Each model may appear only once")
+    existing = {mp.model: mp for mp in await ModelPrice.filter(model__in=names)}
+    counts = {"created": 0, "updated": 0, "skipped": 0}
+    for item in body.items:
+        current = existing.get(item.model)
+        if current is None:
+            data = item.model_dump()
+            if data["cache_write_price"] is None:
+                data["cache_write_price"] = data["prompt_price"]
+            await ModelPrice.create(**data)
+            counts["created"] += 1
+            continue
+        stored = ModelPriceCreate(**_to_response(current).model_dump(include=set(EXPORT_FIELDS)))
+        changes = {name: value for name, value in item.model_dump(exclude_unset=True).items()
+                   if value is not None and value != stored.model_dump()[name]}
+        if not changes:
+            counts["skipped"] += 1
+            continue
+        current.update_from_dict(changes)
+        await current.save()
+        counts["updated"] += 1
+    return counts
+
+
 @router.get("/unpriced")
 async def get_unpriced_models(_: User = Depends(require_platform_admin)):
     """Coverage report: models with an active channel but no selling price set."""
@@ -53,7 +136,7 @@ async def get_unpriced_models(_: User = Depends(require_platform_admin)):
 
     from tortoise.functions import Sum
 
-    from app.models import RequestLog, UsageDaily
+    from app.models import UsageDaily
 
     since = datetime.now(timezone.utc) - timedelta(days=7)
     channels = await Channel.all().values("id", "name", "models", "model_mapping", "price_overrides")
@@ -90,29 +173,10 @@ async def get_unpriced_models(_: User = Depends(require_platform_admin)):
             if ch["name"] not in entry["channels"]:
                 entry["channels"].append(ch["name"])
 
-    # Requests whose cost breakdown hit an unpriced bucket in the last 7 days.
-    unpriced_usage: dict[str, dict] = {}
-    last_id = 0
-    scanned = 0
-    while scanned < 200_000:
-        chunk = await RequestLog.filter(created_at__gte=since, id__gt=last_id).order_by("id").limit(2000).values(
-            "id", "model_requested", "cost", "cost_detail")
-        if not chunk:
-            break
-        scanned += len(chunk)
-        last_id = chunk[-1]["id"]
-        for log in chunk:
-            detail = log["cost_detail"]
-            if isinstance(detail, dict) and detail.get("unpriced"):
-                entry = unpriced_usage.setdefault(log["model_requested"],
-                                                  {"requests": 0, "cost": 0.0, "buckets": set()})
-                entry["requests"] += 1
-                entry["cost"] += float(log["cost"] or 0)
-                for bucket in detail["unpriced"]:
-                    entry["buckets"].add(bucket)
+    unpriced_usage = await _unpriced_usage(since)
 
     for model, usage in unpriced_usage.items():
-        buckets = sorted(usage["buckets"])
+        buckets = usage["buckets"]
         if model not in incomplete:
             incomplete[model] = {
                 "model": model, "channels": list(model_channels.get(model, [])),

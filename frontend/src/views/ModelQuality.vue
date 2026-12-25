@@ -71,6 +71,7 @@
             <div v-if="row[kind + '_supported']" class="check-cell" @click.stop="open(row, kind)">
               <template v-if="row[kind]">
                 <el-tag size="small" :type="scoreType(row[kind])" :effect="row[kind].stale ? 'plain' : 'light'">{{ row[kind].score ?? t(`probe.${row[kind].status}` as any) }}</el-tag>
+                <span v-if="row[kind].status === 'inconclusive' && row[kind].error" class="reason" :title="row[kind].error">{{ row[kind].error }}</span>
                 <el-tag v-if="row[kind].stale" size="small" type="info" effect="plain">{{ t('probe.oldStandard') }}</el-tag>
                 <span class="when">{{ ago(row[kind].created_at) }}</span>
                 <span v-if="row[kind].cost !== null && row[kind].cost !== undefined" class="cost">{{ money(row[kind].cost) }}</span>
@@ -194,6 +195,7 @@ onMounted(load)
 .proto { margin-right: 4px; }
 .check-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .when, .cost { font-size: 12px; color: var(--fa-text-3); }
+.reason { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fa-text-3); }
 .muted { color: var(--fa-text-3); }
 @media (max-width: 900px) { .overview { grid-template-columns: minmax(0, 1fr); } }
 </style>

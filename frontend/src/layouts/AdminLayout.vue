@@ -1,70 +1,67 @@
 <template>
-  <el-container class="admin-shell">
-    <div v-if="mobileMenuOpen" class="sidebar-overlay" @click="mobileMenuOpen = false" />
-    <el-aside width="200px" class="sidebar" :class="{ 'mobile-open': mobileMenuOpen }">
-      <div class="sidebar-logo">
-        <span class="logo-text">Five API</span>
+  <div class="admin-shell">
+    <header class="topbar">
+      <el-button class="mobile-menu-button" text circle @click="mobileMenuOpen = true">
+        <el-icon><Expand /></el-icon>
+      </el-button>
+      <div class="brand">
+        <BrandMark />
+        <span class="brand-name">Five API</span>
       </div>
-      <el-menu
-        :default-active="route.path"
-        router
-        style="border-right: none"
-        @select="mobileMenuOpen = false"
-      >
-        <template v-for="group in visibleNavigation" :key="group.id">
-          <el-menu-item-group v-if="group.titleKey" :title="t(!auth.isPlatformAdmin && group.tenantTitleKey ? group.tenantTitleKey : group.titleKey)">
+      <div class="topbar-spacer" />
+      <ThemeSwitch />
+      <LangSwitch />
+      <el-dropdown trigger="click">
+        <div class="user-info">
+          <div class="user-avatar">{{ (auth.username || 'A')[0].toUpperCase() }}</div>
+          <div class="user-copy">
+            <span class="user-name">{{ auth.username }}</span>
+            <span v-if="auth.roleName" class="user-role">{{ roleLabel(auth.roleName) }}</span>
+          </div>
+        </div>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item @click="router.push('/password')">{{ t('password.title') }}</el-dropdown-item>
+            <el-dropdown-item @click="handleLogout">{{ t('common.logout') }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </header>
+    <div class="body">
+      <div v-if="mobileMenuOpen" class="sidebar-overlay" @click="mobileMenuOpen = false" />
+      <aside class="sidebar" :class="{ 'mobile-open': mobileMenuOpen }">
+        <el-menu
+          :default-active="route.path"
+          router
+          @select="mobileMenuOpen = false"
+        >
+          <template v-for="group in visibleNavigation" :key="group.id">
+            <el-menu-item-group v-if="group.titleKey" :title="t(!auth.isPlatformAdmin && group.tenantTitleKey ? group.tenantTitleKey : group.titleKey)">
+              <el-menu-item
+                v-for="item in group.items"
+                :key="item.path"
+                :index="item.path"
+              >
+                <el-icon><component :is="navigationIcons[item.icon]" /></el-icon>
+                <span>{{ t(item.titleKey) }}</span>
+              </el-menu-item>
+            </el-menu-item-group>
             <el-menu-item
-              v-for="item in group.items"
+              v-for="item in group.titleKey ? [] : group.items"
               :key="item.path"
               :index="item.path"
             >
               <el-icon><component :is="navigationIcons[item.icon]" /></el-icon>
               <span>{{ t(item.titleKey) }}</span>
             </el-menu-item>
-          </el-menu-item-group>
-          <el-menu-item
-            v-for="item in group.titleKey ? [] : group.items"
-            :key="item.path"
-            :index="item.path"
-          >
-            <el-icon><component :is="navigationIcons[item.icon]" /></el-icon>
-            <span>{{ t(item.titleKey) }}</span>
-          </el-menu-item>
-        </template>
-      </el-menu>
-    </el-aside>
-    <el-container class="content-shell">
-      <el-header class="top-header">
-        <div class="header-left">
-          <el-button class="mobile-menu-button" text circle @click="mobileMenuOpen = true">
-            <el-icon><Expand /></el-icon>
-          </el-button>
-        </div>
-        <div class="header-right">
-          <ThemeSwitch />
-          <LangSwitch />
-          <el-dropdown trigger="click">
-            <div class="user-info">
-              <div class="user-avatar">{{ (auth.username || 'A')[0].toUpperCase() }}</div>
-              <div class="user-copy">
-                <span class="user-name">{{ auth.username }}</span>
-                <span v-if="auth.roleName" class="user-role">{{ roleLabel(auth.roleName) }}</span>
-              </div>
-            </div>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="router.push('/password')">{{ t('password.title') }}</el-dropdown-item>
-                <el-dropdown-item @click="handleLogout">{{ t('common.logout') }}</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-      </el-header>
-      <el-main class="main-content">
+          </template>
+        </el-menu>
+      </aside>
+      <main class="main-content">
         <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+      </main>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -76,7 +73,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
 import ThemeSwitch from '@/components/ThemeSwitch.vue'
-import { DataAnalysis, DataBoard, Connection, Key, Document, PriceTag, Menu, FolderOpened, Lock, Expand, User, Warning, Memo, Setting, UserFilled, TrendCharts, Guide } from '@element-plus/icons-vue'
+import BrandMark from '@/components/BrandMark.vue'
+import { DataAnalysis, DataBoard, Connection, Key, Document, PriceTag, Menu, FolderOpened, Expand, Warning, Memo, Setting, UserFilled, TrendCharts, Guide } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -97,7 +95,7 @@ const navigationIcons: Record<NavigationIcon, unknown> = {
   logs: Document,
   audit: Memo,
   security: Warning,
-  admins: User,
+  admins: UserFilled,
   settings: Setting,
 }
 const visibleNavigation = computed(() => navigationGroups
@@ -125,66 +123,58 @@ function handleLogout() {
 
 <style scoped>
 .admin-shell {
+  display: flex;
   height: 100vh;
+  flex-direction: column;
   overflow: hidden;
   background: var(--fa-page);
 }
 
-.content-shell {
-  height: 100vh;
-  min-width: 0;
-  overflow: hidden;
+.topbar {
+  display: flex;
+  height: 56px;
+  flex: 0 0 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  background: var(--fa-bg);
+  border-bottom: 1px solid var(--fa-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--fa-text);
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
 }
 
 .sidebar {
   position: relative;
   z-index: 20;
   display: flex;
-  height: 100vh;
-  flex: 0 0 200px;
+  width: 220px;
+  flex: 0 0 220px;
   flex-direction: column;
   overflow: hidden;
   background: var(--fa-bg);
   border-right: 1px solid var(--fa-border);
   transition: transform 0.2s ease;
-}
-
-.sidebar-logo {
-  height: 48px;
-  flex: 0 0 48px;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--fa-border);
-}
-
-.logo-text {
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--fa-text);
-}
-
-.top-header {
-  display: flex;
-  height: 48px;
-  flex: 0 0 48px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  background: var(--fa-bg);
-  border-bottom: 1px solid var(--fa-border);
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.context-title {
-  color: var(--fa-text);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .mobile-menu-button {
@@ -199,26 +189,26 @@ function handleLogout() {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 4px;
-  border-radius: 6px;
+  height: 36px;
+  padding: 0 6px 0 4px;
+  border-radius: 999px;
   cursor: pointer;
 }
 
 .user-info:hover {
-  background: var(--fa-page);
+  background: var(--fa-soft);
 }
 
 .user-avatar {
-  width: 24px;
-  height: 24px;
-  background: #1677ff;
+  width: 28px;
+  height: 28px;
+  background: var(--fa-primary);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-weight: 600;
+  font-weight: 650;
   font-size: 12px;
 }
 
@@ -233,6 +223,7 @@ function handleLogout() {
   overflow: hidden;
   color: var(--fa-text);
   font-size: 13px;
+  font-weight: 550;
   text-overflow: ellipsis;
 }
 
@@ -240,23 +231,19 @@ function handleLogout() {
   max-width: 120px;
   overflow: hidden;
   color: var(--fa-text-3);
-  font-size: 12px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .main-content {
+  min-width: 0;
   min-height: 0;
-  padding: 16px;
+  flex: 1;
+  padding: 24px;
   overflow-y: auto;
   background: var(--fa-page);
-  scrollbar-color: #d0d3d6 transparent;
+  scrollbar-color: #d4d4d4 transparent;
   scrollbar-width: thin;
 }
 
@@ -267,49 +254,49 @@ function handleLogout() {
   overflow-y: auto;
   background: var(--fa-bg);
   border-right: none;
-  padding: 8px;
+  padding: 12px 10px 20px;
 }
 
 :deep(.el-menu-item) {
-  height: 36px;
-  line-height: 36px;
+  height: 38px;
+  line-height: 38px;
   margin: 2px 0;
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 14px;
-  color: var(--fa-text);
+  color: var(--fa-text-2);
 }
 
 :deep(.el-menu-item-group__title) {
-  padding: 12px 8px 4px !important;
+  padding: 16px 10px 6px !important;
   color: var(--fa-text-3);
   font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 550;
 }
 
 :deep(.el-menu-item.is-active) {
   background: var(--fa-primary-soft) !important;
-  color: #1677ff !important;
+  color: var(--fa-primary) !important;
+  font-weight: 600;
 }
 
 :deep(.el-menu-item .el-icon) {
   font-size: 16px;
-  color: var(--fa-text-2);
+  color: var(--fa-text-3);
 }
 
 :deep(.el-menu-item.is-active .el-icon) {
-  color: #1677ff;
+  color: var(--fa-primary);
 }
 
 :deep(.el-menu-item:hover) {
-  background: var(--fa-page);
+  background: var(--fa-soft);
   color: var(--fa-text);
 }
 
 @media (max-width: 900px) {
   .sidebar {
-    width: 180px !important;
-    flex-basis: 180px;
+    width: 196px;
+    flex-basis: 196px;
   }
 
   .user-copy {
@@ -321,13 +308,13 @@ function handleLogout() {
   .sidebar {
     position: fixed;
     z-index: 1001;
-    top: 0;
+    top: 56px;
     bottom: 0;
     left: 0;
-    width: 200px !important;
-    height: 100dvh;
+    width: 220px;
+    height: auto;
     transform: translateX(-100%);
-    box-shadow: 16px 0 40px rgba(15, 23, 42, 0.24);
+    box-shadow: 16px 0 40px rgba(15, 23, 42, 0.18);
   }
 
   .sidebar.mobile-open {
@@ -338,39 +325,16 @@ function handleLogout() {
     display: block;
     position: fixed;
     z-index: 1000;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.42);
-    backdrop-filter: blur(2px);
-  }
-
-  .sidebar-logo {
-    justify-content: flex-start;
-    padding: 0 20px;
-  }
-
-  .logo-text {
-    display: block;
+    inset: 56px 0 0;
+    background: rgba(15, 23, 42, 0.36);
   }
 
   .mobile-menu-button {
     display: inline-flex;
   }
 
-  .top-header {
-    height: 48px;
-  }
-
-  :deep(.el-menu-item) {
-    justify-content: flex-start;
-    padding: 0 20px !important;
-  }
-
-  :deep(.el-menu-item span) {
-    display: inline;
-  }
-
   .main-content {
-    padding: 12px;
+    padding: 16px;
   }
 }
 </style>

@@ -21,7 +21,7 @@ async def verify_settings(page, base, platform_key_ids):
     await expect(raw).not_to_be_visible()
     await expect(page.get_by_role("menuitem", name="Accounts", exact=True)).to_be_visible()
     await page.goto(base + "/settings")
-    await expect(page.get_by_role("tab")).to_have_count(4)
+    await expect(page.get_by_role("tab")).to_have_count(5)
     general = page.locator("#pane-general")
     try:
         await expect(general.get_by_role("spinbutton").first).to_be_enabled()
@@ -35,14 +35,14 @@ async def verify_settings(page, base, platform_key_ids):
     original_days = await retention.input_value()
     await retention.fill(str(int(original_days) + 1)); await retention.press("Tab")
     await expect(save).to_be_enabled()
-    await page.get_by_role("tab", name="Routing", exact=True).click()
+    await page.locator("#tab-routing").click()
     routing = page.locator("#pane-routing")
     ttl = routing.get_by_role("spinbutton").first
     original_ttl = await ttl.input_value()
     await ttl.fill(str(int(original_ttl) + 60)); await ttl.press("Tab")
     await expect(routing.get_by_role("button", name="Save routing settings", exact=True)).to_be_enabled()
     assert not await routing.locator(".el-collapse-item__content").first.is_visible()
-    await page.get_by_role("tab", name="Gateway", exact=True).click()
+    await page.locator("#tab-general").click()
     try:
         async with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT") as pending:
             await save.click()
@@ -51,20 +51,20 @@ async def verify_settings(page, base, platform_key_ids):
         assert set(response.request.post_data_json) == {"log_retention_days", "channel_health_threshold",
                                                          "channel_health_check_interval", "auto_cache_control"}
         await expect(save).to_be_disabled()
-        await page.get_by_role("tab", name="Routing", exact=True).click()
+        await page.locator("#tab-routing").click()
         await expect(ttl).to_have_value(str(int(original_ttl) + 60))
         await ttl.fill(original_ttl); await ttl.press("Tab")
         await expect(routing.get_by_role("button", name="Save routing settings", exact=True)).to_be_disabled()
         await page.screenshot(path="/tmp/five-settings-routing.png", full_page=True)
     finally:
-        await page.get_by_role("tab", name="Gateway", exact=True).click()
+        await page.locator("#tab-general").click()
         await retention.fill(original_days); await retention.press("Tab")
         async with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT"):
             await save.click()
     await page.screenshot(path="/tmp/five-settings-general.png", full_page=True)
     await expect(page.get_by_role("tab", name="Settlement recovery", exact=True)).to_have_count(0)
     await page.set_viewport_size({"width": 390, "height": 844})
-    await page.get_by_role("tab", name="Gateway", exact=True).click()
+    await page.locator("#tab-general").click()
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     await page.screenshot(path="/tmp/five-settings-mobile.png", full_page=True)
     await page.set_viewport_size({"width": 1280, "height": 900})

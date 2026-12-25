@@ -54,4 +54,6 @@ export const modelPricesApi = {
     const { data } = await client.get('/model-prices/unpriced')
     return data
   },
+  exportAll: async () => (await client.get('/model-prices/export')).data,
+  bulk: async (items: Record<string, any>[]) => (await client.post('/model-prices/bulk', { items })).data as { created: number; updated: number; skipped: number },
 }

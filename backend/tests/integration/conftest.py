@@ -28,6 +28,14 @@ class NamespacedRedis:
         values = [self._key(value) if index < numkeys else value for index, value in enumerate(values)]
         return await self.client.eval(script, numkeys, *values)
 
+    def pipeline(self, transaction=True):
+        return NamespacedPipeline(self.client.pipeline(transaction=transaction), self.prefix)
+
+    async def scan_iter(self, match="*", **kwargs):
+        async for key in self.client.scan_iter(match=self.prefix + match, **kwargs):
+            text = key.decode() if isinstance(key, bytes) else str(key)
+            yield text[len(self.prefix):] if text.startswith(self.prefix) else text
+
     def __getattr__(self, name):
         async def call(*args, **kwargs):
             if name in {"mget", "exists", "delete"}:
@@ -40,6 +48,33 @@ class NamespacedRedis:
                 args = (self._key(args[0]), *args[1:])
             return await getattr(self.client, name)(*args, **kwargs)
         return call
+
+
+class NamespacedPipeline:
+    def __init__(self, pipe, prefix):
+        self.pipe, self.prefix = pipe, prefix
+
+    def _key(self, key):
+        return self.prefix + (key.decode() if isinstance(key, bytes) else str(key))
+
+    def eval(self, script, numkeys, *values):
+        values = [self._key(value) if index < numkeys else value for index, value in enumerate(values)]
+        self.pipe.eval(script, numkeys, *values)
+        return self
+
+    def __getattr__(self, name):
+        def call(*args, **kwargs):
+            if name in {"mget", "exists", "delete"}:
+                values = list(args[0]) if len(args) == 1 and isinstance(args[0], (list, tuple)) else list(args)
+                args = tuple(self._key(key) for key in values)
+            elif args:
+                args = (self._key(args[0]), *args[1:])
+            getattr(self.pipe, name)(*args, **kwargs)
+            return self
+        return call
+
+    async def execute(self):
+        return await self.pipe.execute()
 
 
 @pytest.fixture(autouse=True)

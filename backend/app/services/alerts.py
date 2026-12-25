@@ -10,14 +10,19 @@ import base64
 import hashlib
 import hmac
 import logging
+import re
+import smtplib
+import ssl
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from urllib.parse import quote_plus, urlsplit
 
 import httpx
 
 from app import dependencies
+from app.config import settings
 from app.models import APIKey, Channel, SystemSetting
 from app.services.budget_usage import budget_usages
 from app.utils.secrets import decrypt_secret, encrypt_secret
@@ -25,8 +30,11 @@ from app.utils.secrets import decrypt_secret, encrypt_secret
 logger = logging.getLogger(__name__)
 
 ALERTS_KEY = "alerts"
-WEBHOOK_TYPES = ("feishu", "dingtalk", "wecom", "generic")
-EVENTS = ("budget", "channel", "errors")
+# "email" keeps its recipients where the others keep their URL, as mailto:a@b.com,c@d.com.
+WEBHOOK_TYPES = ("feishu", "dingtalk", "wecom", "slack", "email", "generic")
+EVENTS = ("budget", "channel", "errors", "key_expiry")
+KEY_EXPIRY_DAYS = 7
+EMAIL_ADDRESS = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+")
 MAX_WEBHOOKS = 10
 BUDGET_DEDUPE = 12 * 3600
 CHANNEL_DEDUPE = 300
@@ -97,6 +105,8 @@ def clear_alert_cache() -> None:
 
 def mask_url(encrypted: str) -> str:
     plain = decrypt_secret(encrypted)
+    if plain.startswith("mailto:"):
+        return plain  # recipients are not a credential, and the operator needs to see them
     parts = urlsplit(plain)
     tail = plain[-4:] if len(plain) > 12 else ""
     return f"{parts.scheme}://{parts.netloc}/••••{tail}" if parts.netloc else "••••"
@@ -124,7 +134,9 @@ async def save_config(body: dict) -> dict:
         url = str(hook.get("url") or "").strip()
         if stored is not None and (not url or url == mask_url(stored["url"])):
             encrypted_url = stored["url"]
-        elif url.startswith(("https://", "http://")):
+        elif hook.get("type") == "email" and (recipients := email_recipients(url)):
+            encrypted_url = encrypt_secret("mailto:" + ",".join(recipients))
+        elif hook.get("type") != "email" and url.startswith(("https://", "http://")):
             encrypted_url = encrypt_secret(url)
         else:
             continue
@@ -147,6 +159,41 @@ async def save_config(body: dict) -> dict:
     return config
 
 
+def email_recipients(value: str) -> list[str]:
+    """Addresses from "a@b.com, c@d.com", with or without mailto:. Anything malformed rejects the list."""
+    parts = [part for part in re.split(r"[\s,;]+", value.removeprefix("mailto:")) if part]
+    return parts if parts and all(EMAIL_ADDRESS.fullmatch(part) for part in parts) else []
+
+
+def _send_mail(recipients: list[str], subject: str, text: str) -> None:
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings.SMTP_FROM or settings.SMTP_USER
+    message["To"] = ", ".join(recipients)
+    message.set_content(text)
+    factory = smtplib.SMTP_SSL if settings.SMTP_SECURITY == "ssl" else smtplib.SMTP
+    with factory(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
+        if settings.SMTP_SECURITY == "starttls":
+            server.starttls(context=ssl.create_default_context())
+        if settings.SMTP_USER:
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.send_message(message)
+
+
+async def _email(hook: dict, title: str, text: str) -> dict:
+    from app.services.redaction import redact
+    error = ""
+    if not settings.SMTP_HOST:
+        error = "SMTP_HOST is not set"
+    else:
+        try:
+            recipients = email_recipients(decrypt_secret(hook["url"]))
+            await asyncio.to_thread(_send_mail, recipients, redact(title), redact(text))
+        except Exception as exc:
+            error = type(exc).__name__
+    return {"id": hook["id"], "name": hook["name"], "ok": not error, "error": error}
+
+
 def build_request(hook: dict, event: str, title: str, text: str, data: dict) -> tuple[str, dict]:
     from app.services.redaction import redact
     title, text, data = redact(title), redact(text), redact(data)
@@ -167,6 +214,8 @@ def build_request(hook: dict, event: str, title: str, text: str, data: dict) -> 
             sign = quote_plus(base64.b64encode(digest).decode())
             url += ("&" if "?" in url else "?") + f"timestamp={timestamp}&sign={sign}"
         return url, {"msgtype": "text", "text": {"content": content}}
+    if hook["type"] == "slack":
+        return url, {"text": content}
     if hook["type"] == "wecom":
         return url, {"msgtype": "text", "text": {"content": content}}
     return url, {
@@ -180,6 +229,8 @@ def build_request(hook: dict, event: str, title: str, text: str, data: dict) -> 
 
 async def _post(client: httpx.AsyncClient, hook: dict, event: str, title: str, text: str, data: dict) -> dict:
     """IM bots answer HTTP 200 with an error code in the body, so both are checked."""
+    if hook["type"] == "email":
+        return await _email(hook, title, text)
     try:
         url, payload = build_request(hook, event, title, text, data)
         resp = await client.post(url, json=payload)
@@ -287,10 +338,32 @@ async def record_outcome(status_code: int) -> None:
     )
 
 
+async def expiring_keys() -> None:
+    """One digest a day of enabled keys that expire within a week."""
+    if not _active(await alert_config(), "key_expiry"):
+        return
+    now = datetime.now(timezone.utc)
+    keys = await APIKey.filter(is_revoked=False, is_enabled=True, expires_at__gte=now,
+                               expires_at__lte=now + timedelta(days=KEY_EXPIRY_DAYS)).order_by("expires_at")
+    if not keys:
+        return
+    listed = keys[:20]
+    lines = [f"{key.name}（{key.key_prefix}…）{key.expires_at:%Y-%m-%d %H:%M} UTC" for key in listed]
+    if len(keys) > len(listed):
+        lines.append(f"另有 {len(keys) - len(listed)} 把未列出。")
+    await notify(
+        "key_expiry", "daily", f"{len(keys)} 把 Key 将在 {KEY_EXPIRY_DAYS} 天内过期", "\n".join(lines),
+        {"keys": [{"key_id": key.id, "key": key.name, "tenant_id": key.tenant_id,
+                   "expires_at": key.expires_at.isoformat()} for key in listed], "total": len(keys)},
+        86400,
+    )
+
+
 _SCOPE_LABELS = {"key": "Key", "team": "团队"}
 _BUDGET_LABELS = {"quota": "总额度"}
 _EXHAUSTED_LABELS = {"key": "Key 总额度", "tenant": "租户总额度",
-                     "key_window": "Key {window} 滚动限额", "tenant_window": "租户 {window} 滚动限额"}
+                     "key_window": "Key {window} 滚动限额", "tenant_window": "租户 {window} 滚动限额",
+                     "key_model": "Key 模型 {window} 本月额度", "tenant_model": "租户模型 {window} 本月额度"}
 
 
 async def quota_exhausted(api_key: APIKey, tenant_name: str, scope: str, window: str = "") -> None:

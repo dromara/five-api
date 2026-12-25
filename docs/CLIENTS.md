@@ -93,6 +93,8 @@ Codex 在收到 `response.completed` 后立即断开连接，网关会把这种�
 | 403 | 模型不在这个 Key 的允许范围，或租户已停用 |
 | 400 `model_not_priced` | 平台没给这个模型配售价或已停售，消息里写明模型名，找平台管理员配价格 |
 | 429 `quota_exceeded`、`tenant_quota_exceeded`、`window_limit`、`tenant_window_limit` | 额度用完：分别是 Key 总额度、租户总额度、Key 和租户的 5h/1d/7d 滚动限额，不会自动换成便宜模型。其他 429 是每分钟请求、token、并发限制 |
+| 429 `model_budget_exceeded`、`tenant_model_budget_exceeded` | 这把 Key 或租户给该模型设了本月美元上限，其他模型不受影响 |
+| 409 `duplicate_request` | 请求带了 `Idempotency-Key`，同一把 Key 的同一次调用还在处理或已经完成。不要换新的幂等键重放 |
 | 503 `no_available_channel` | 没有提供该模型的对应协议渠道：Claude Code 需要渠道带有 Anthropic 协议地址；Key 限定了渠道时只在这些渠道里找 |
 | Claude Code 提示不认识 `deepseek-v4-flash`、按 1m 窗口估计 | 这是 Claude Code 自己的提示，不影响使用；要消除可按提示里的链接设置窗口大小 |
 | 400 `Thinking mode does not support this tool_choice` | DeepSeek V4 默认开启思考，上游不接受强制指定的 `tool_choice`（`required`、指定函数），把它改成自动；网关把上游的 400 原样透传 |

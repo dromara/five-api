@@ -17,7 +17,7 @@ Building from source instead:
 
 ```bash
 ./service.sh install   # Python 3.12 virtualenv and npm packages
-docker build -t ghcr.io/dromara/five-api:0.10.0 .
+docker build -t ghcr.io/dromara/five-api:0.11.0 .
 ./service.sh deploy
 ```
 

@@ -18,6 +18,10 @@ FAIL_KEY_PREFIX = "five:health:fail:"
 DISABLED_KEY_PREFIX = "five:health:disabled:"
 COOLDOWN_KEY_PREFIX = "five:health:cooldown:"
 FAIL_TTL = 3600
+# After a circuit closes, the channel takes a growing share of requests until it has proven itself.
+RECOVERING_KEY_PREFIX = "five:health:recovering:"
+RECOVERY_SUCCESSES = 5
+RECOVERY_TTL = 600
 
 
 async def record_success(channel_id: int) -> None:
@@ -26,8 +30,12 @@ async def record_success(channel_id: int) -> None:
     await r.delete(f"{FAIL_KEY_PREFIX}{channel_id}")
     was_open = await r.delete(f"{DISABLED_KEY_PREFIX}{channel_id}")
     await r.delete(f"{COOLDOWN_KEY_PREFIX}{channel_id}")
+    recovering = f"{RECOVERING_KEY_PREFIX}{channel_id}"
     if was_open:
+        await r.set(recovering, "0", ex=RECOVERY_TTL)
         await _alert(alerts.channel_recovered(channel_id))
+    elif await r.get(recovering) is not None and await r.incr(recovering) >= RECOVERY_SUCCESSES:
+        await r.delete(recovering)
 
 
 async def record_failure(channel_id: int) -> None:
@@ -40,6 +48,11 @@ async def record_failure(channel_id: int) -> None:
     from app.services.settings_service import gateway_config
 
     threshold = (await gateway_config())["channel_health_threshold"]
+    # A channel still recovering goes straight back to open on its first failure.
+    relapsed = bool(await r.delete(f"{RECOVERING_KEY_PREFIX}{channel_id}"))
+    if relapsed:
+        count = max(count, threshold)
+        await r.set(fail_key, str(count), ex=FAIL_TTL)
     if count >= threshold:
         await r.set(f"{DISABLED_KEY_PREFIX}{channel_id}", str(int(time.time())))
         logger.warning("Channel %d disabled after %d consecutive failures", channel_id, count)
@@ -62,6 +75,26 @@ async def is_channel_healthy(channel_id: int) -> bool:
     )
 
 
+async def healthy_channels(channel_ids: list[int]) -> dict[int, float]:
+    """Channels not tripped or cooling, with the share of requests each should be offered first.
+
+    1.0 for a normal channel, less while it recovers. One round trip for the whole list.
+    """
+    if not channel_ids:
+        return {}
+    r = await get_redis()
+    pipe = r.pipeline(transaction=False)
+    for channel_id in channel_ids:
+        pipe.exists(f"{DISABLED_KEY_PREFIX}{channel_id}", f"{COOLDOWN_KEY_PREFIX}{channel_id}")
+        pipe.get(f"{RECOVERING_KEY_PREFIX}{channel_id}")
+    replies = await pipe.execute()
+    return {
+        channel_id: 1.0 if successes is None else (int(successes) + 1) / (RECOVERY_SUCCESSES + 1)
+        for channel_id, blocked, successes in zip(channel_ids, replies[::2], replies[1::2])
+        if not blocked
+    }
+
+
 async def record_rate_limit(channel_id: int, seconds: int = 30) -> None:
     """Seconds usually come from the upstream Retry-After."""
     r = await get_redis()
@@ -76,7 +109,9 @@ async def get_health_status(channel_ids: list[int]) -> dict[int, dict]:
         fail_count = await r.get(f"{FAIL_KEY_PREFIX}{cid}")
         disabled_at = await r.get(f"{DISABLED_KEY_PREFIX}{cid}")
         cooldown = await r.ttl(f"{COOLDOWN_KEY_PREFIX}{cid}")
+        recovering = await r.get(f"{RECOVERING_KEY_PREFIX}{cid}")
         result[cid] = {
+            "recovering": recovering is not None,
             "healthy": disabled_at is None and cooldown <= 0,
             "fail_count": int(fail_count) if fail_count else 0,
             "disabled_at": int(disabled_at) if disabled_at else None,
@@ -88,6 +123,8 @@ async def get_health_status(channel_ids: list[int]) -> dict[int, dict]:
 async def force_recover(channel_id: int) -> None:
     """手动强制恢复渠道。"""
     await record_success(channel_id)
+    # An operator asking for recovery gets full traffic at once.
+    await (await get_redis()).delete(f"{RECOVERING_KEY_PREFIX}{channel_id}")
     logger.info("Channel %d force recovered", channel_id)
 
 

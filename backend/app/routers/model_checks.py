@@ -13,7 +13,7 @@ from app.services.auth import require_platform_admin
 from app.services.concurrency import ConcurrencyExceeded
 from app.services.management_events import record_event
 from app.services.model_checks import PROBE_FIELDS, run_probe, probe_response, supports_capability
-from app.services.rate_limit import RPM_CHECK_SCRIPT
+from app.services.rate_limit import allow_request
 from app.services.model_monitor import probe_slot, scheduler_status, supports_health
 from app.services.settings_service import gateway_config, patch_gateway_config
 
@@ -37,7 +37,7 @@ async def check_model(body: ProbeRequest, actor: User = Depends(require_platform
     if not supports_health(actual):
         raise HTTPException(422, "Synthetic probes currently support text generation models")
     redis = await dependencies.get_redis()
-    if not await redis.eval(RPM_CHECK_SCRIPT, 1, f"five:model_probe:actor:{actor.id}", 6, 60):
+    if not await allow_request(redis, f"five:model_probe:actor:{actor.id}", 6):
         raise HTTPException(429, "Probe rate limit reached", headers={"Retry-After": "60"})
     try:
         async with probe_slot(channel.id, body.model, body.kind) as acquired:

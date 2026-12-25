@@ -108,6 +108,8 @@ export const keysApi = {
   create: async (body: any) => (await client.post('/keys', body)).data,
   update: async (id: number, body: any) => (await client.put(`/keys/${id}`, body)).data,
   remove: async (id: number) => (await client.delete(`/keys/${id}`)).data,
+  reset: async (id: number, graceSeconds = 0) =>
+    (await client.post(`/keys/${id}/reset`, { grace_seconds: graceSeconds })).data,
   purge: async (id: number) => (await client.delete(`/keys/${id}`, { params: { permanent: true } })).data,
   usage: async (id: number) => (await client.get(`/keys/${id}/usage`)).data,
 }

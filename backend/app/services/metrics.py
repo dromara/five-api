@@ -31,6 +31,20 @@ REQUEST_LATENCY = Histogram(
     buckets=[0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300],
 )
 
+# 流式请求的首个响应事件耗时
+TTFT = Histogram(
+    "five_ttft_seconds",
+    "Time to the first upstream event of a streaming request",
+    ["model", "provider", "channel"],
+    buckets=[0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60],
+)
+
+# 抓取时现算的当前状态
+CHANNEL_STATE = Gauge("five_channel_state", "0 disabled or circuit open, 1 healthy, 2 degraded",
+                      ["channel_id", "channel_name"], multiprocess_mode="mostrecent")
+BILLING_QUEUE = Gauge("five_billing_queue_depth", "Charges queued or being written", multiprocess_mode="mostrecent")
+INFLIGHT = Gauge("five_inflight_requests", "Upstream calls in progress", multiprocess_mode="mostrecent")
+
 # 活跃渠道和 Key 数。多 worker 时取最近一次写入的值，结算待处理数只由执行恢复的 worker 更新。
 ACTIVE_CHANNELS = Gauge("five_active_channels", "Number of enabled channels", multiprocess_mode="mostrecent")
 ACTIVE_KEYS = Gauge("five_active_keys", "Number of enabled API keys", multiprocess_mode="mostrecent")
@@ -50,6 +64,7 @@ def record_request_metrics(
     cached_tokens: int,
     cost: float,
     latency_seconds: float,
+    ttft_seconds: float = 0,
 ):
     """在请求完成后记录所有 Prometheus 指标。"""
     REQUEST_COUNT.labels(
@@ -68,3 +83,5 @@ def record_request_metrics(
         COST_TOTAL.labels(model=model).inc(cost)
 
     REQUEST_LATENCY.labels(model=model, provider=provider).observe(latency_seconds)
+    if ttft_seconds > 0:
+        TTFT.labels(model=model, provider=provider, channel=channel_name).observe(ttft_seconds)

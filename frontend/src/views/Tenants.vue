@@ -60,6 +60,7 @@
         <el-form-item :label="t('keys.rpmLabel')"><el-input-number v-model="form.rpm_limit" :min="-1" :max="1000000" /></el-form-item>
         <el-form-item :label="t('keys.tpmLabel')"><el-input-number v-model="form.tpm_limit" :min="-1" :max="100000000" /></el-form-item>
         <el-form-item :label="t('keys.concurrencyLabel')"><el-input-number v-model="form.concurrent_limit" :min="-1" :max="1000" /></el-form-item>
+        <el-form-item v-if="editingId" :label="t('budgets.label')"><ModelBudgetInput v-model="form.model_budgets" :models="models" :spend="form.model_spend" /></el-form-item>
         <el-alert :title="t('tenants.limitsHint')" type="info" :closable="false" />
       </el-form>
       <template #footer><el-button @click="dialog = false">{{ t('common.cancel') }}</el-button>
@@ -112,6 +113,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import TemporaryPasswordDialog from '@/components/TemporaryPasswordDialog.vue'
+import ModelBudgetInput from '@/components/ModelBudgetInput.vue'
 import { tenantsApi } from '@/api/tenants'
 import { modelsApi } from '@/api/models'
 import { channelsApi } from '@/api/channels'
@@ -141,7 +143,8 @@ const quotaUnchanged = computed(() => quotaAfter.value === quotaBase.value.total
 const issued = ref({ open: false, title: '', username: '', password: '', hint: '' })
 // The username is also the tenant name; the server fills it in.
 const defaults = () => ({ description: '', username: '', quota_total: 0,
-  allowed_models: [] as string[], allowed_channel_ids: [] as number[], max_keys: 100, rpm_limit: 120, tpm_limit: 100000, concurrent_limit: 10 })
+  allowed_models: [] as string[], allowed_channel_ids: [] as number[], max_keys: 100, rpm_limit: 120, tpm_limit: 100000, concurrent_limit: 10,
+  model_budgets: {} as Record<string, number>, model_spend: {} as Record<string, number> })
 const form = ref(defaults())
 const limit = (value: number) => value === -1 ? t('common.unlimited') : value
 const money = (value: any) => Number(value) === -1 ? t('common.unlimited') : '$' + Number(value || 0).toFixed(6)
@@ -152,16 +155,22 @@ async function load() {
   catch (e) { failure(e) } finally { loading.value = false }
 }
 function openCreate() { editingId.value = null; form.value = defaults(); dialog.value = true }
-function edit(row: any) { editingId.value = row.id; form.value = { ...defaults(), ...row, allowed_models: [...row.allowed_models], allowed_channel_ids: [...(row.allowed_channel_ids || [])] }; dialog.value = true }
+function edit(row: any) { editingId.value = row.id; form.value = { ...defaults(), ...row, allowed_models: [...row.allowed_models], allowed_channel_ids: [...(row.allowed_channel_ids || [])], model_budgets: { ...(row.model_budgets || {}) }, model_spend: { ...(row.model_spend || {}) } }; dialog.value = true }
 async function save() {
   saving.value = true
   try {
     if (editingId.value) await tenantsApi.update(editingId.value, { description: form.value.description,
       allowed_models: form.value.allowed_models, allowed_channel_ids: form.value.allowed_channel_ids,
       max_keys: form.value.max_keys,
-      rpm_limit: form.value.rpm_limit, tpm_limit: form.value.tpm_limit, concurrent_limit: form.value.concurrent_limit })
+      rpm_limit: form.value.rpm_limit, tpm_limit: form.value.tpm_limit, concurrent_limit: form.value.concurrent_limit,
+      model_budgets: form.value.model_budgets })
     else {
-      const created = await tenantsApi.create(form.value)
+      const created = await tenantsApi.create({
+        username: form.value.username, description: form.value.description, quota_total: form.value.quota_total,
+        allowed_models: form.value.allowed_models, allowed_channel_ids: form.value.allowed_channel_ids,
+        max_keys: form.value.max_keys, rpm_limit: form.value.rpm_limit, tpm_limit: form.value.tpm_limit,
+        concurrent_limit: form.value.concurrent_limit,
+      })
       showPassword(t('tenants.accountCreated'), created.username, created.temporary_password, t('tenants.passwordHint'))
     }
     dialog.value = false; await load()

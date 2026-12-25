@@ -4,11 +4,12 @@ import asyncio
 import secrets
 from pathlib import Path
 
+from cryptography.fernet import InvalidToken
 from tortoise import Tortoise
 from tortoise.transactions import in_transaction
 
 from app.config import TORTOISE_ORM, settings
-from app.models import Channel, ManagementEvent, SystemSetting
+from app.models import Channel, ManagementEvent, RequestLogAudit, SystemSetting
 from app.utils.secrets import (
     DEFAULT_ENCRYPTION_KEY, PREFIX, SECRET_SETTING_KEY, cipher, create_external, read_external, load_secret_key,
 )
@@ -26,7 +27,7 @@ async def migrate(legacy_secret_file: str | None = None, from_default: bool = Fa
         previous = DEFAULT_ENCRYPTION_KEY
     if not previous:
         await load_secret_key()
-        return {"channels": 0, "settings": 0}
+        return {"channels": 0, "settings": 0, "audits": 0}
     if settings.SECRET_KEY == previous:
         raise RuntimeError("Remove the legacy SECRET_KEY setting or supply a new JWT signing secret before migration")
     external = read_external()
@@ -65,10 +66,27 @@ async def migrate(legacy_secret_file: str | None = None, from_default: bool = Fa
         await SystemSetting.filter(key=SECRET_SETTING_KEY).delete()
         await ManagementEvent.create(operation_id=str(uuid4()), actor_id=0, tenant_id=0,
                                      action="secrets.externalize", target_id=0, detail=counts)
+    counts["audits"] = await rewrap_audit_bodies(old, new)
     settings.SECRET_KEY = external["jwt_secret"]
     settings.ENCRYPTION_KEY = external["encryption_key"]
     await load_secret_key()
     return counts
+
+
+async def rewrap_audit_bodies(old, new, batch: int = 200) -> int:
+    """Re-encrypt audit bodies in batches. Safe to rerun: rows already under the new key are skipped."""
+    changed, last_id = 0, 0
+    while rows := await RequestLogAudit.filter(id__gt=last_id, audit_request__startswith=PREFIX).order_by("id").limit(batch):
+        async with in_transaction():
+            for row in rows:
+                try:
+                    plain = old.decrypt(row.audit_request[len(PREFIX):].encode())
+                except InvalidToken:
+                    continue
+                await RequestLogAudit.filter(id=row.id).update(audit_request=PREFIX + new.encrypt(plain).decode())
+                changed += 1
+        last_id = rows[-1].id
+    return changed
 
 
 async def main():
@@ -80,7 +98,8 @@ async def main():
     await Tortoise.init(config=TORTOISE_ORM)
     try:
         result = await migrate(args.legacy_secret_file, args.from_default)
-        print(f"External secrets ready; migrated channels={result['channels']}, settings={result['settings']}. Legacy database root removed.")
+        print(f"External secrets ready; migrated channels={result['channels']}, settings={result['settings']}, "
+              f"audit bodies={result['audits']}. Legacy database root removed.")
     finally:
         await Tortoise.close_connections()
 

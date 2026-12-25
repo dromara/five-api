@@ -45,14 +45,35 @@ for i = #items, 1, -1 do redis.call('LPUSH', KEYS[1], items[i]) end
 redis.call('DEL', KEYS[2])
 return #items
 """
+# Drop the pending amounts only while this worker still holds the batch. If another worker
+# presumed it dead and returned the batch to the queue, that worker's flush drops them instead.
+ACK_SCRIPT = """
+-- billing_ack_v1
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('DEL', KEYS[1])
+for i = 2, #KEYS do
+  if redis.call('DECRBY', KEYS[i], ARGV[i - 1]) <= 0 then redis.call('DEL', KEYS[i]) end
+end
+return 1
+"""
 
 
 class AccountingUnavailable(Exception):
     """Spend cannot be read or queued, so the request must not reach an upstream."""
 
 
-def pending_key(scope: str, owner_id: int) -> str:
-    return f"{PENDING_PREFIX}{scope}:{owner_id}"
+def pending_key(scope: str, owner_id: int, model: str = "") -> str:
+    base = f"{PENDING_PREFIX}{scope}:{owner_id}"
+    # usage_daily keeps 64 characters of the model name, and both sides must agree.
+    return f"{base}:m:{model[:64]}" if model else base
+
+
+def _pending_names(payload: dict) -> list[str]:
+    """Every pending counter one charge belongs to: its key and tenant, each also per model."""
+    model = payload.get("model_requested") or ""
+    owners = (("key", payload["api_key_id"]), ("tenant", payload["tenant_id"]))
+    names = [pending_key(scope, owner_id) for scope, owner_id in owners]
+    return names + [pending_key(scope, owner_id, model) for scope, owner_id in owners if model]
 
 
 def held_key(scope: str, owner_id: int) -> str:
@@ -152,12 +173,14 @@ async def set_holds(amounts: dict[tuple[str, int], Decimal]) -> None:
 
 async def enqueue(payload: dict, cost: Decimal, api_key_id: int, tenant_id: int) -> None:
     r = await dependencies.get_redis()
-    pipe = r.pipeline(transaction=False)
+    # MULTI: the charge and its pending amounts appear together, so a flush never subtracts
+    # an amount that has not been added yet.
+    pipe = r.pipeline(transaction=True)
     pipe.rpush(QUEUE, json.dumps({"payload": payload, "cost": str(cost)}, default=str))
     micro = _micro(cost)
     if micro > 0:
-        pipe.incrby(pending_key("key", api_key_id), micro)
-        pipe.incrby(pending_key("tenant", tenant_id), micro)
+        for name in _pending_names({**payload, "api_key_id": api_key_id, "tenant_id": tenant_id}):
+            pipe.incrby(name, micro)
     await pipe.execute()
 
 
@@ -175,7 +198,7 @@ async def flush_once(limit: int = BATCH_SIZE) -> int:
         return 0
     items = [(item["payload"], Decimal(item["cost"])) for item in map(json.loads, raw)]
     # Pending counters drop by every taken charge; quota_used grows only by charges logged now.
-    queued = {"key": defaultdict(Decimal), "tenant": defaultdict(Decimal)}
+    queued: dict[str, Decimal] = defaultdict(Decimal)
     charged = {"key": defaultdict(Decimal), "tenant": defaultdict(Decimal)}
     fresh = []
     try:
@@ -184,9 +207,10 @@ async def flush_once(limit: int = BATCH_SIZE) -> int:
                      .values_list("request_id", flat=True))
         for payload, cost in items:
             owners = (("key", payload["api_key_id"]), ("tenant", payload["tenant_id"]))
-            for scope, owner_id in owners:
-                queued[scope][owner_id] += cost
+            for name in _pending_names(payload):
+                queued[name] += cost
             if payload["request_id"] not in logged:
+                logged.add(payload["request_id"])
                 fresh.append((payload, cost))
                 for scope, owner_id in owners:
                     charged[scope][owner_id] += cost
@@ -200,13 +224,9 @@ async def flush_once(limit: int = BATCH_SIZE) -> int:
     except BaseException:
         await r.eval(RETURN_SCRIPT, 2, QUEUE, mine)
         raise
-    pipe = r.pipeline(transaction=False)
-    pipe.delete(mine)
-    for scope, totals in queued.items():
-        for owner_id, amount in totals.items():
-            if _micro(amount) > 0:
-                pipe.decrby(pending_key(scope, owner_id), _micro(amount))
-    await pipe.execute()
+    counters = [(name, _micro(amount)) for name, amount in queued.items() if _micro(amount) > 0]
+    await r.eval(ACK_SCRIPT, 1 + len(counters), mine, *[name for name, _ in counters],
+                 *[micro for _, micro in counters])
     await observe_request_logs(logs)
     try:
         await record_settlement_spends([(log.request_id, log.api_key_id, log.tenant_id, cost, log.created_at)

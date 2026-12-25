@@ -7,6 +7,7 @@ import httpx
 from app.models import RequestLog, RequestLogAudit
 from app.services.error_detail import upstream_json_error
 from app.services.redaction import RedactingFormatter, configure_safe_logging, redact, redact_upstream_error
+from app.utils.secrets import read_audit_body
 from app.services.settings_service import set_inference_audit_enabled
 from tests.conftest import auth_header
 from tests.regression.test_error_origin import MOCK_COMPLETION_RESPONSE, _key_and_channel
@@ -112,8 +113,9 @@ async def test_stored_audit_content_has_secrets_removed(client):
     assert resp.status_code == 200
     log = await RequestLog.get(request_id=resp.headers["x-request-id"])
     audit = await RequestLogAudit.get(request_log_id=log.id)
-    assert AWS not in audit.audit_request
-    assert "[REDACTED:aws_access_key#" in audit.audit_request
-    assert "deploy with" in audit.audit_request
+    body = read_audit_body(audit.audit_request)
+    assert audit.audit_request.startswith("fernet:") and AWS not in body
+    assert "[REDACTED:aws_access_key#" in body
+    assert "deploy with" in body
     sent = provider.send_request.await_args.args[0]
     assert AWS in str(sent)

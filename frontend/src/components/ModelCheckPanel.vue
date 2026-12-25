@@ -26,7 +26,8 @@
           <strong v-if="latest && tab !== 'health'" :class="scoreClass(latest)">{{ latest.score ?? '—' }}</strong>
           <el-tag v-else-if="latest" size="small" :type="statusType(latest.status)">{{ statusLabel(latest.status) }}</el-tag>
           <strong v-else class="muted">—</strong>
-          <em v-if="latest && tab !== 'health'"><el-tag size="mini" :type="statusType(latest.status)">{{ statusLabel(latest.status) }}</el-tag></em></div>
+          <em v-if="latest && tab !== 'health'"><el-tag size="mini" :type="statusType(latest.status)">{{ statusLabel(latest.status) }}</el-tag></em>
+          <em v-if="latest?.status === 'inconclusive' && latest.error" class="reason" :title="latest.error">{{ latest.error }}</em></div>
         <div class="stat"><span>{{ t('probe.tokens') }}</span><strong>{{ latest ? tokensText(latest) : '—' }}</strong>
           <em v-if="latest?.usage?.reasoning">{{ t('probe.thinking', { n: latest.usage.reasoning }) }}</em></div>
         <div class="stat"><span>{{ t('probe.estCost') }}</span><strong>{{ latest ? costText(latest.cost) : '—' }}</strong><em>{{ t('probe.atSellingPrice') }}</em></div>
@@ -305,6 +306,7 @@ watch(() => [visible.value, props.model.model, props.initialTab, props.initialCh
 .probe-detail { padding: 4px 16px 8px 40px; }
 .preview { max-width: 360px; margin: 0 0 10px; }
 .detail-meta { margin: 10px 0 0; color: var(--fa-text-3); font-size: 12px; }
+.reason { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12px; color: var(--fa-text-3); }
 .score-group { margin: 0 0 14px; }
 .score-head { display: grid; grid-template-columns: 110px 60px 1fr; align-items: center; gap: 8px; font-size: 13px; }
 .score-bar { min-width: 80px; }

@@ -28,6 +28,7 @@ from app.services.proxy import (
 )
 from app.services.error_detail import client_message, upstream_json_error
 from app.services.auto_cache import with_cache_control
+from app.services.idempotency import idempotent_request
 from app.services.routing import effective_channel_ids, plan_route
 from app.services.settings_service import gateway_config
 from app.utils.ip_check import get_client_ip
@@ -168,19 +169,23 @@ async def messages(
     body: AnthropicMessagesRequest,
     api_key: APIKey = Depends(verify_api_key_anthropic),
 ):
+    async with idempotent_request(request, api_key):
+        return await _messages(request, body, api_key)
+
+
+async def _messages(request: Request, body: AnthropicMessagesRequest, api_key: APIKey):
     request_id = getattr(request.state, "request_id", "")
     ip = get_client_ip(request)
     start_time = time.monotonic()
-    audit = await open_audit(api_key, body.model_dump())
+    # The typed model drops tools, thinking and newer fields; audit and forward the body as sent.
+    raw_body = json.loads(await request.body())
+    audit = await open_audit(api_key, raw_body)
     security_hits: list[str] = []
 
     try:
         await run_pre_checks(api_key, body.model, anthropic_error)
 
-        raw_body = json.loads(await request.body())
         security_hits.extend(await collect_request_hits(raw_body, exempt=security_exempt(api_key)))
-        if audit is not None:
-            audit.set_request(raw_body)
         plan = await plan_route(api_key, body.model, "anthropic", request.headers, raw_body)
     except HTTPException as exc:
         await log_rejected_request(

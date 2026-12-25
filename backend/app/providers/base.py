@@ -2,9 +2,16 @@ import httpx
 
 from app.models import Channel
 from app.services.key_pool import available_keys, cool_down, cooldown_for, pick_key
+from app.services.request_context import gateway_request_id
 from app.utils.secrets import channel_keys
 
 _http_clients: dict[tuple[str, int], httpx.AsyncClient] = {}
+
+
+async def _send_request_id(request: httpx.Request) -> None:
+    request_id = gateway_request_id.get()
+    if request_id:
+        request.headers["X-Request-ID"] = request_id
 
 
 def _shared_http_client(channel: Channel) -> httpx.AsyncClient:
@@ -15,6 +22,7 @@ def _shared_http_client(channel: Channel) -> httpx.AsyncClient:
     if client is None or client.is_closed:
         client = httpx.AsyncClient(
             base_url=base_url,
+            event_hooks={"request": [_send_request_id]},
             timeout=httpx.Timeout(float(channel.timeout), connect=10.0),
             # Streams hold a connection for their whole duration, so the cap bounds concurrent calls per upstream.
             limits=httpx.Limits(

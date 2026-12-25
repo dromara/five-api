@@ -143,6 +143,46 @@ const snippets = computed(() => [
     note: '',
   },
   {
+    id: 'langchain',
+    label: 'LangChain',
+    intro: t('onboard.langchainIntro'),
+    blocks: [{
+      title: 'Python',
+      code: `from langchain_openai import ChatOpenAI\n\nllm = ChatOpenAI(model="${modelName.value}", api_key="${key.value}", base_url="${base.value}/v1")\nprint(llm.invoke("Hello").content)`,
+    }],
+    note: '',
+  },
+  {
+    id: 'dify',
+    label: 'Dify',
+    intro: t('onboard.difyIntro'),
+    blocks: [{
+      title: t('onboard.difySteps'),
+      code: `API Key:   ${key.value}\nAPI Base:  ${base.value}/v1\nModel:     ${modelName.value}`,
+    }],
+    note: t('onboard.difyNote'),
+  },
+  {
+    id: 'cherry',
+    label: 'Cherry Studio',
+    intro: t('onboard.cherryIntro'),
+    blocks: [{
+      title: t('onboard.cherrySteps'),
+      code: `API Key:   ${key.value}\nAPI Host:  ${base.value}\nModel:     ${modelName.value}`,
+    }],
+    note: '',
+  },
+  {
+    id: 'cline',
+    label: 'Cline / Roo',
+    intro: t('onboard.clineIntro'),
+    blocks: [{
+      title: t('onboard.clineSteps'),
+      code: `API Provider: OpenAI Compatible\nBase URL:     ${base.value}/v1\nAPI Key:      ${key.value}\nModel ID:     ${modelName.value}`,
+    }],
+    note: '',
+  },
+  {
     id: 'curl',
     label: 'curl',
     intro: t('onboard.curlIntro'),

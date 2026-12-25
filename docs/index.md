@@ -84,4 +84,4 @@ Five API 是一个轻量、多租户、按实际用量结算的 AI 网关。它�
 
 - 源码与 Issue：[github.com/dromara/five-api](https://github.com/dromara/five-api)
 - [更新记录](https://github.com/dromara/five-api/blob/main/CHANGELOG.md) · [贡献指南](https://github.com/dromara/five-api/blob/main/CONTRIBUTING.md)
-- 运行中的网关自带接口文档：`/docs`（可交互）和 `/openapi.json`（原始 schema）
+- 运行中的网关默认不公开接口文档。设置 `API_DOCS=true` 后，`/docs` 可交互，`/openapi.json` 是原始 schema。

@@ -15,7 +15,7 @@ const { t, locale } = useI18n()
 .lang-switch {
   display: inline-flex;
   border: 1px solid var(--fa-border);
-  border-radius: 6px;
+  border-radius: 999px;
   overflow: hidden;
   background: var(--fa-bg);
 }
@@ -32,7 +32,7 @@ const { t, locale } = useI18n()
 
 .lang-switch button.active {
   background: var(--fa-primary-soft);
-  color: #1677ff;
+  color: var(--fa-primary);
   font-weight: 600;
 }
 </style>

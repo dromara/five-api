@@ -43,11 +43,12 @@
             <el-switch v-else v-model="row.is_enabled" @change="toggle(row)" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" :width="auth.isPlatformAdmin ? 270 : 320" fixed="right">
+        <el-table-column :label="t('common.actions')" :min-width="auth.isPlatformAdmin ? 280 : 320">
           <template #default="{ row }">
             <el-button text @click="detail(row)">{{ t('common.view') }}</el-button>
             <el-button v-if="!auth.isPlatformAdmin" text @click="openLogs(row)">{{ t('keys.logs') }}</el-button>
             <el-button v-if="!row.is_revoked" text type="primary" @click="edit(row)">{{ t('common.edit') }}</el-button>
+            <el-button v-if="!row.is_revoked" text type="warning" @click="openReset(row)">{{ t('keys.rotate') }}</el-button>
             <el-popconfirm v-if="!row.is_revoked" :title="t('keys.revokeConfirm')" @confirm="revoke(row.id)">
               <template #reference><el-button text type="danger">{{ t('keys.revoke') }}</el-button></template>
             </el-popconfirm>
@@ -130,6 +131,7 @@
               </el-form-item>
               <el-form-item :label="t('keys.resetDay')"><el-input-number v-model="platform.quota_reset_day" :min="1" :max="31" :value-on-clear="null" /></el-form-item>
               <el-form-item :label="t('windows.label')"><WindowLimitsInput v-model="platform.window_limits" /></el-form-item>
+              <el-form-item :label="t('budgets.label')"><ModelBudgetInput v-model="platform.model_budgets" :models="availableModels" :spend="editingSpend" /></el-form-item>
               <el-form-item :label="t('keys.auditLabel')"><el-switch v-model="platform.audit_policy" active-value="on" inactive-value="off" /></el-form-item>
             </template>
           </el-collapse-item>
@@ -141,7 +143,23 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showRaw" :title="t('keys.createdTitle')" :close-on-click-modal="false" @closed="raw = ''">
+    <el-dialog v-model="resetOpen" :title="t('keys.rotate')" width="460px">
+      <p>{{ t('keys.rotateHint') }}</p>
+      <el-form-item :label="t('keys.grace')">
+        <el-select v-model="graceSeconds" style="width: 100%">
+          <el-option :label="t('keys.graceNow')" :value="0" />
+          <el-option :label="t('keys.graceHour')" :value="3600" />
+          <el-option :label="t('keys.graceDay')" :value="86400" />
+          <el-option :label="t('keys.graceWeek')" :value="604800" />
+        </el-select>
+      </el-form-item>
+      <template #footer>
+        <el-button @click="resetOpen = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="warning" :loading="resetting" @click="confirmReset">{{ t('keys.rotate') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showRaw" :title="rawTitle" :close-on-click-modal="false" @closed="raw = ''">
       <el-alert type="warning" :closable="false" :title="t('keys.createdHint')" style="margin-bottom: 16px" />
       <el-input :model-value="raw" readonly><template #append><el-button @click="copy">{{ t('keys.copy') }}</el-button></template></el-input>
     </el-dialog>
@@ -180,6 +198,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 import { useRoute } from 'vue-router'
 import WindowLimitsInput from '@/components/WindowLimitsInput.vue'
+import ModelBudgetInput from '@/components/ModelBudgetInput.vue'
 import KeyBillPanel from '@/components/KeyBillPanel.vue'
 import KeyLogPanel from '@/components/KeyLogPanel.vue'
 import ModelPricePanel from '@/components/ModelPricePanel.vue'
@@ -193,13 +212,16 @@ const availableModels = ref<string[]>([])
 const page = ref(1), total = ref(0), editingId = ref<number | null>(null)
 const loading = ref(false), saving = ref(false), dialog = ref(false), showRaw = ref(false), showDetail = ref(false)
 const raw = ref('')
+const rawTitle = ref('')
+const resetOpen = ref(false), resetting = ref(false), resetId = ref(0), graceSeconds = ref(0)
+const editingSpend = ref<Record<string, number>>({})
 const tab = ref('keys')
 const logKeyId = ref<number | null>(null)
 function openLogs(row: any) { logKeyId.value = row.id; tab.value = 'logs' }
 const defaults = () => ({ name: '', quota_total: -1, allowed_models: [] as string[], allowed_ips: [] as string[],
   channel_ids: [] as number[], expires_at: null as string | null, concurrent_limit: 5, rpm_limit: -1, tpm_limit: -1 })
 const platformDefaults = () => ({ model_group_id: null as number | null, quota_reset_day: null as number | null,
-  window_limits: {} as Record<string, number>, audit_policy: 'off' })
+  window_limits: {} as Record<string, number>, model_budgets: {} as Record<string, number>, audit_policy: 'off' })
 const form = ref(defaults()), platform = ref(platformDefaults())
 const money = (value: any) => Number(value) === -1 ? t('common.unlimited') : '$' + Number(value || 0).toFixed(6)
 const channelOptions = ref<KeyChannel[]>([])
@@ -257,14 +279,15 @@ async function load() {
   } catch { ElMessage.error(t('keys.loadFailed')) } finally { loading.value = false }
 }
 function openCreate() {
-  editingId.value = null; form.value = defaults(); platform.value = platformDefaults(); dialog.value = true
+  editingId.value = null; form.value = defaults(); platform.value = platformDefaults(); editingSpend.value = {}; dialog.value = true
   loadChannels()
 }
 function edit(row: any) {
   editingId.value = row.id
   form.value = Object.fromEntries(Object.keys(defaults()).map(key => [key, row[key] ?? (defaults() as any)[key]])) as ReturnType<typeof defaults>
   platform.value = { model_group_id: row.model_group_id, quota_reset_day: row.quota_reset_day,
-    window_limits: { ...row.window_limits }, audit_policy: row.audit_policy }
+    window_limits: { ...row.window_limits }, model_budgets: { ...(row.model_budgets || {}) }, audit_policy: row.audit_policy }
+  editingSpend.value = { ...(row.model_spend || {}) }
   form.value.channel_ids = [...(row.channel_ids || [])]
   dialog.value = true
   loadChannels(auth.isPlatformAdmin ? row.tenant_id : undefined)
@@ -276,7 +299,7 @@ async function save() {
     if (editingId.value) await keysApi.update(editingId.value, data)
     else {
       const res = await keysApi.create(data)
-      raw.value = res.key; showRaw.value = true
+      raw.value = res.key; rawTitle.value = t('keys.createdTitle'); showRaw.value = true
     }
     dialog.value = false
     await load()
@@ -287,6 +310,28 @@ async function toggle(row: any) {
   try { await keysApi.update(row.id, { is_enabled: row.is_enabled }) }
   catch { row.is_enabled = !row.is_enabled; ElMessage.error(t('common.updateFailed')) }
 }
+function openReset(row: any) {
+  resetId.value = row.id
+  graceSeconds.value = 0
+  resetOpen.value = true
+}
+
+async function confirmReset() {
+  resetting.value = true
+  try {
+    const res = await keysApi.reset(resetId.value, graceSeconds.value)
+    resetOpen.value = false
+    raw.value = res.key
+    rawTitle.value = t('keys.rotateTitle')
+    showRaw.value = true
+    await load()
+  } catch (e: any) {
+    ElMessage.error(typeof e?.response?.data?.detail === 'string' ? e.response.data.detail : t('common.saveFailed'))
+  } finally {
+    resetting.value = false
+  }
+}
+
 async function revoke(id: number) {
   try { await keysApi.remove(id); await load() } catch { ElMessage.error(t('common.deleteFailed')) }
 }

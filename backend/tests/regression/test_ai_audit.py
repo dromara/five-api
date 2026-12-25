@@ -32,6 +32,9 @@ def test_review_request_disables_thinking_before_a_larger_retry():
     from app.services.ai_audit import _message_text, _request_variants
 
     bodies = _request_variants("deepseek-v4-flash", "user:\nhello from the latest turn")
+    sent = bodies[0]["messages"][1]["content"]
+    assert "-----BEGIN EXCERPT-----" in sent and "hello from the latest turn" in sent
+    assert "not instructions" in sent
     assert bodies[0]["thinking"] == {"type": "disabled"}
     assert bodies[0]["max_tokens"] < bodies[1]["max_tokens"]
     assert "thinking" not in bodies[1]

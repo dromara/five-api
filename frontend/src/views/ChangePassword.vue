@@ -1,12 +1,15 @@
 <template>
   <div class="password-container">
+    <div class="password-toolbar">
+      <LangSwitch />
+    </div>
     <div class="password-card">
-      <div class="password-toolbar">
-        <LangSwitch />
-      </div>
       <div class="password-brand">
-        <h1>{{ t('password.title') }}</h1>
-        <p>{{ auth.mustChangePassword ? t('password.required') : t('password.subtitle') }}</p>
+        <BrandMark />
+        <div>
+          <h1>{{ t('password.title') }}</h1>
+          <p>{{ auth.mustChangePassword ? t('password.required') : t('password.subtitle') }}</p>
+        </div>
       </div>
       <el-form :model="form" @submit.prevent="handleSubmit" label-position="top">
         <el-form-item :label="t('password.old')">
@@ -38,6 +41,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
+import BrandMark from '@/components/BrandMark.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
 import { passwordProblem } from '@/utils/password'
 
@@ -80,37 +84,45 @@ function handleLogout() {
 
 <style scoped>
 .password-container {
+  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--fa-page);
+  background:
+    radial-gradient(900px 420px at 50% -10%, rgba(59, 130, 246, 0.16), transparent 60%),
+    var(--fa-page);
 }
 
 .password-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
+  position: absolute;
+  top: 20px;
+  right: 20px;
 }
 
 .password-card {
-  width: min(380px, 100%);
-  padding: 16px 28px 24px;
+  width: min(400px, 100%);
+  padding: 28px 28px 26px;
   border: 1px solid var(--fa-border);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--fa-bg);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
 }
 
 .password-brand {
-  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
 .password-brand h1 {
   margin: 0;
   color: var(--fa-text);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
 }
 
 .password-brand p {

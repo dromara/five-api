@@ -1,9 +1,10 @@
+from typing import Annotated
 import ipaddress
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import ConfigDict, BaseModel, Field, field_validator, model_validator
 
 from app.schemas.common import WindowLimits
 from app.schemas.user import StrictModel
@@ -40,6 +41,19 @@ class KeyValidation(StrictModel):
         return self
 
 
+# {model: monthly USD cap}; an empty object removes every cap.
+ModelBudgets = Annotated[
+    dict[Annotated[str, Field(min_length=1, max_length=64)], Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False)]],
+    Field(max_length=200),
+]
+
+
+class KeyReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # How long the old secret keeps working. 0 ends it at once.
+    grace_seconds: int = Field(0, ge=0, le=7 * 86400)
+
+
 class TenantKeyCreate(KeyValidation):
     name: str = Field(min_length=1, max_length=128)
     quota_total: Decimal = Field(Decimal("-1"), max_digits=16, decimal_places=6)
@@ -69,6 +83,7 @@ class APIKeyUpdate(TenantKeyUpdate):
     model_group_id: int | None = None
     quota_reset_day: int | None = Field(None, ge=1, le=31)
     window_limits: WindowLimits | None = None
+    model_budgets: ModelBudgets | None = None
     audit_policy: Literal["on", "off"] | None = None
 
 
@@ -100,6 +115,9 @@ class APIKeyResponse(BaseModel):
     window_spend: dict[str, float] = Field(default_factory=dict)
     # Budgets new requests are refused on now: "quota" or a rolling window such as "5h".
     exhausted: list[str] = Field(default_factory=list)
+    model_budgets: dict[str, float] = Field(default_factory=dict)
+    # This month's spend for each capped model.
+    model_spend: dict[str, float] = Field(default_factory=dict)
     expires_at: datetime | None
     created_at: datetime
     updated_at: datetime

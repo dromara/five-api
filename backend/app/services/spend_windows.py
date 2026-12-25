@@ -74,16 +74,6 @@ def _bucket(scope: str, owner_id: int, hour: int) -> str:
     return f"{BUCKET_PREFIX}{scope}:{owner_id}:{hour}"
 
 
-async def record_spend(scope: str, owner_id: int, cost: Decimal) -> None:
-    micro = int(cost * MICRO)
-    if micro <= 0:
-        return
-    r = await dependencies.get_redis()
-    key = _bucket(scope, owner_id, _hour())
-    await r.incrby(key, micro)
-    await r.expire(key, BUCKET_TTL)
-
-
 async def window_spend(scope: str, owner_id: int) -> dict[str, float]:
     now = _hour()
     longest = max(WINDOWS.values())

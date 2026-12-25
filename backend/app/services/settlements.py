@@ -15,7 +15,7 @@ from tortoise.functions import Sum
 from tortoise.transactions import in_transaction
 
 from app.config import settings
-from app.models import APIKey, Settlement, Tenant
+from app.models import APIKey, RequestLog, Settlement, Tenant
 from app.services import cluster, fast_billing
 from app.services.cluster import OWNER_ID
 from app.services.logging_service import save_request_log, observe_request_log
@@ -105,6 +105,11 @@ async def apply(request_id: str, owners: tuple[int, int] | None = None) -> bool:
             return False
         if tenant is None or key is None:
             raise RuntimeError("Settlement owner missing")
+        # A charge the queue accepted before reporting failure is already logged and billed.
+        if await RequestLog.filter(request_id=request_id).exists():
+            await Settlement.filter(id=record.id).update(state="settled", occupied=0, last_error="",
+                                                         next_retry_at=None)
+            return False
         cost = record.cost
         await APIKey.filter(id=key.id).update(quota_used=F("quota_used") + cost)
         await Tenant.filter(id=tenant.id).update(quota_used=F("quota_used") + cost)
