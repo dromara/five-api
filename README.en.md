@@ -38,8 +38,8 @@ It is not a public relay: there is no self sign-up or online top-up, and account
 | 🪶 | **Lightweight** | One image plus MySQL and Redis, up with a single `./service.sh deploy`. The console is built in, no Kubernetes or Helm needed, and there are only two fixed roles, platform administrator and tenant |
 | 🔀 | **Native pass-through** | OpenAI and Anthropic requests are forwarded as they are, with no protocol translation, so `tool_use`, thinking, streaming and cache usage match the upstream. Claude Code and Codex connect by changing one URL |
 | ⚡ | **Fast** | 47,000–53,000 requests per minute on one host, and only 6–19 ms slower than a direct call to first token on a real channel. Charges go to a Redis queue and are written in batches, with no lock on the request path |
-| 💰 | **Budgets and rate limits** | Tenant and key budgets, RPM, TPM and concurrency limits, rolling 5-hour, 1-day and 7-day limits. A used-up budget refuses requests instead of switching to a cheaper model |
-| 🛡️ | **Security and audit** | Request content saved per key and scanned for secrets, which are masked before storage; an AI review produces a report. Only platform administrators can read content and every read is recorded. IP allowlists, encrypted upstream keys, and management credentials kept apart from inference keys |
+| 💰 | **Budgets and rate limits** | Tenant and key budgets, RPM, TPM and concurrency limits, rolling 5-hour, 1-day and 7-day limits, and a monthly USD cap per model. A used-up budget refuses requests instead of switching to a cheaper model |
+| 🛡️ | **Security and audit** | Request content saved per key and scanned for secrets, which are masked before storage; an AI review produces a report. Only platform administrators can read content and every read is recorded. The audit page also lists management events. IP allowlists, encrypted upstream keys, and management credentials kept apart from inference keys |
 | 🏢 | **Multi-tenant** | The platform opens accounts and assigns budgets; tenants manage their own keys and usage. Every query is scoped on the server. Keys can be bound to chosen channels, the same model can have a different price per channel, and billing follows the channel that actually served the request |
 
 And the floor under all of it: **every charge adds up**. Charges and logs commit in one transaction and are deduplicated by request ID; 320 streamed requests through a real DeepSeek channel were recomputed one by one with **0 mismatches**.
@@ -73,6 +73,7 @@ Whether you bill customers or charge back departments, the costly failures are b
 - **The price is fixed before dispatch**, so changing prices mid-request does not affect it.
 - **Charges and logs commit together.** Key debit, tenant debit, request log and daily usage commit in one transaction. A batch that fails or belongs to an exited worker is requeued and deduplicated by request ID, so it is charged exactly once. Requests with an unknown upstream outcome keep holding their estimate until reviewed.
 - **Disconnected streams are billed** for what was forwarded. Missing upstream usage is estimated from the content, and the log records the usage source.
+- **Retries are not charged twice.** An inference call may send `Idempotency-Key`. If the same key retries with the same value while the first call is still running or has already finished, the gateway returns 409 `duplicate_request` and does not charge again.
 
 Spend past a balance under concurrency is still charged in full, never under-billed, so a balance can go slightly negative; new requests are refused once it is used up.
 
@@ -118,15 +119,15 @@ Based on public documentation and issues as of October 2026. For new-api's reser
 
 | Area | What it does |
 | --- | --- |
-| Billing | Input, cache read, cache write and output priced separately; images, audio and video per call. Each channel can price the same model differently (selling price × channel multiplier, or a fixed price), billed at the channel that served the request |
-| Tenants | Two fixed roles, platform administrator and tenant. Tenants manage their own keys, IP allowlists, RPM/TPM/concurrency and budgets; every query is scoped on the server |
-| Routing | Priority tiers, then weight, least in-flight or lowest latency; multi-key pools, sticky sessions. Failover moves between channels of the same model and never swaps in a different model; keys can be bound to chosen channels |
-| Failover | 5xx, timeouts, 429 and revoked upstream keys switch channels; streams switch only before the first byte; circuit breaker; non-idempotent requests such as images and videos are never resubmitted |
-| Audit | Request excerpts saved per key and scanned for private keys and AWS, GitHub and Slack tokens, which are masked before storage; a cheap model can review a key's requests and produce a downloadable report |
+| Billing | Input, cache read, cache write and output priced separately; images, audio and video per call. Each channel can price the same model differently (selling price × channel multiplier, or a fixed price), billed at the channel that served the request. Prices can be exported as JSON and written back in bulk by model name |
+| Tenants | Two fixed roles, platform administrator and tenant. Tenants manage their own keys, IP allowlists, RPM/TPM/concurrency and budgets; the platform can also set a monthly USD cap per model on a key or a tenant. Every query is scoped on the server |
+| Routing | Priority tiers, then weight, least in-flight or lowest latency; multi-key pools, sticky sessions. Failover moves between channels of the same model and never swaps in a different model; keys can be bound to chosen channels. The channel list can be searched, filtered and enabled or disabled in bulk |
+| Failover | 5xx, timeouts, 429 and revoked upstream keys switch channels; streams switch only before the first byte; circuit breaker, then a gradual recovery after consecutive successes; non-idempotent requests such as images and videos are never resubmitted |
+| Audit | Request excerpts saved per key and scanned for private keys and AWS, GitHub and Slack tokens, which are masked before storage; excerpts are encrypted at rest. A cheap model can review a key's requests and produce a downloadable report. Management events record configuration changes and body views |
 | Model quality | Availability checks (on by default), plus two degradation checks that are **off by default** because each run spends real upstream tokens: a pelican-on-a-bicycle animated SVG (every model gets the same one plain sentence, no hints) scored on whether the picture makes sense, where a logic failure such as a missing wheel, a bird not on the bike or parts that fly off while it animates caps the score,  and an 18-question test with no easy questions, modelled on IFEval, BIG-Bench Hard, GSM-Symbolic, CRUXEval and ZebraLogic, graded by code. Each has its own switch and schedule, every run records its token usage and an estimated cost, and all of it is a regression signal that never disables a channel |
 | Cost | Daily cache hit and savings insights; automatic Anthropic cache markers; a used-up budget refuses requests instead of switching to a cheaper model |
-| Security | Upstream keys encrypted at rest with an optional master key kept apart from the JWT key and outside the database; API keys shown once, and a key can be rotated in place |
-| Console | Vue 3, Chinese and English |
+| Security | Upstream keys encrypted at rest with an optional master key kept apart from the JWT key and outside the database; API keys shown once, and a key can be rotated in place with a grace period of up to 7 days. Alerts can go to Slack or email, and keys expiring within 7 days are summarized once a day |
+| Console | Vue 3, Chinese and English. The console keeps the session in an HttpOnly cookie; scripts can still use the JWT from login. Request logs record the upstream request ID and first-token latency, and can be filtered by channel |
 
 ### Endpoints
 
@@ -185,7 +186,7 @@ curl http://localhost:8080/v1/chat/completions \
 
 ### Claude Code and Codex
 
-**Claude Code** (tested with 2.1.197) needs an Anthropic-protocol channel. In `~/.claude/settings.json`, using the gateway root without `/v1`:
+**Claude Code** (tested with 2.1.332) needs an Anthropic-protocol channel. In `~/.claude/settings.json`, using the gateway root without `/v1`:
 
 ```json
 {
@@ -225,6 +226,9 @@ All settings are written directly in `docker-compose.yml`; run `./service.sh dep
 | `ENCRYPTION_KEY` | Upstream key encryption; without it a built-in public key is used. Migrate before setting it once channels exist |
 | `WORKERS` | Worker processes, default one per CPU core, up to 8 |
 | `ports` | 8080 by default |
+| `API_DOCS` | `/docs`, `/redoc` and `/openapi.json` stay off unless this is `true` |
+
+Use `/livez` for liveness (the process is listening). `/readyz` and `/healthz` check MySQL and Redis and belong on readiness. JSON bodies default to 32 MB.
 
 For production:
 
