@@ -225,7 +225,7 @@ const errorChartOption = computed(() => ({
   },
   grid: { top: 20, bottom: 20, left: 50, right: 20 },
   xAxis: { type: 'category', data: errorRate.value.map((e: any) => e.date), axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#64748b' } },
-  yAxis: { type: 'value', name: '%', max: (v: any) => Math.max(v.max * 1.2, 1), splitLine: { lineStyle: { color: '#f1f5f9' } }, axisLabel: { color: '#64748b' } },
+  yAxis: { type: 'value', name: '%', max: Math.ceil(Math.max(1, ...errorRate.value.map((e: any) => Number(e.rate) || 0)) * 12) / 10, splitLine: { lineStyle: { color: '#f1f5f9' } }, axisLabel: { color: '#64748b' } },
   series: [{
     type: 'line', smooth: true, data: errorRate.value.map((e: any) => e.rate),
     itemStyle: { color: '#ef4444' },
