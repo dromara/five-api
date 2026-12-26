@@ -58,7 +58,8 @@ async def test_chat_completions_non_stream(client):
     mock_provider.apply_model_mapping = lambda m: m
     mock_provider.close = AsyncMock()
 
-    mock_provider_cls = lambda channel: mock_provider
+    def mock_provider_cls(channel):
+        return mock_provider
 
     with patch("app.services.routing.resolve_candidates", return_value=[(ch, mock_provider_cls)]):
         resp = await client.post(
@@ -696,7 +697,8 @@ async def test_embeddings_non_stream(client):
     mock_provider.apply_model_mapping = lambda m: m
     mock_provider.close = AsyncMock()
 
-    mock_provider_cls = lambda channel: mock_provider
+    def mock_provider_cls(channel):
+        return mock_provider
 
     with patch("app.services.routing.resolve_candidates", return_value=[(ch, mock_provider_cls)]):
         resp = await client.post(

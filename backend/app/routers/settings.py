@@ -11,7 +11,6 @@ from app.services.settings_service import (
     gateway_config,
     metrics_token,
     reset_metrics_token,
-    set_gateway_config,
     patch_gateway_config,
 )
 

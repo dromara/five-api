@@ -1,7 +1,6 @@
 """Small synthetic probes. Scores describe these checks, never model identity."""
 import asyncio
 import logging
-import secrets
 import time
 from decimal import Decimal
 

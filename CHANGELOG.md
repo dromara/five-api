@@ -2,11 +2,23 @@
 
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。打 `v*` tag 后，GitHub Actions 会把对应段落发成 Release，并推送镜像到 `ghcr.io/dromara/five-api`。
 
-## [Unreleased]
+## [0.12.0] - 2026-12-26
+
+### 新增
+
+- Kubernetes 部署：`deploy/k8s/` 提供可直接 `kubectl apply` 的普通 YAML（命名空间、ConfigMap、Secret 示例、一次性迁移 Job、多副本网关 Deployment、Service、Ingress）。网关副本固定 `WORKERS=1`，以 `RUN_MIGRATIONS=0` 启动，迁移只在独立 Job 执行；默认使用外部 MySQL 8、Redis 7，不在集群内部署数据库。
+- 新增 `SECURITY.md`、`CODE_OF_CONDUCT.md`、`CODEOWNERS` 和 `.editorconfig`。
+- 补上上游地址、请求体上限、JWT、审计登记、租户隔离和 OpenAPI 字段的回归测试。CI 的 PR 任务不再跑 load 用例，并上传 JUnit 与 coverage 结果。
 
 ### 变更
 
-- 补上上游地址、请求体上限、JWT、审计登记、租户隔离和 OpenAPI 字段的回归测试。CI 的 PR 任务不再跑 load 用例，并上传 JUnit 与 coverage 结果。
+- 关键词过滤的 `direction` 生效：`request` 匹配请求，`response` 匹配回复（流式逐片），`both` 两处都匹配；控制台和安全页说明同步。
+- 题目测试、鹈鹕动图的前端文案和探测提示与 `questions-v3`、`pelican-v5` 一致：18 道三档题（54 分换算 100 分），两种检测对所有文本模型生效。
+- 安全配置、模型分组和 AI 审查写操作写入管理事件，管理事件白名单收紧。
+- 被拒绝的推理请求不再用客户端提交的模型名作为 Prometheus 标签，统一归为 `unknown`，避免指标基数无界。
+- 后端接入 `ruff` 检查（`E4`/`E7`/`E9`/`F`）并加入 CI，清理未使用导入、重复辅助函数和若干 lint 问题。
+- `.env.example` 补齐进程、请求体上限、接口文档、SMTP、连接池等配置说明；README、运维与设计文档补充 Kubernetes 多副本说明和外部 MySQL/Redis 边界。
+- 测试补上关键词方向、安全/模型分组管理事件、指标标签、Kubernetes 清单结构和前端改密流程。
 
 ## [0.11.0] - 2026-12-26
 

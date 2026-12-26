@@ -46,3 +46,33 @@ def test_console_key_and_log_fields_are_in_the_schema():
     assert PLATFORM_LOG_FIELDS <= _props(schema, "LogResponse")
     assert {"total", "items"} <= _props(schema, "TenantLogList")
     assert {"total", "items"} <= _props(schema, "LogListResponse")
+
+
+def test_kubernetes_manifests_parse_and_pin_the_expected_workload_shape():
+    import pathlib
+    import yaml
+
+    root = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "k8s"
+    files = sorted(root.glob("*.yaml"))
+    assert [f.name for f in files] == [
+        "00-namespace.yaml", "01-gateway-config.yaml", "02-gateway-secret.example.yaml",
+        "03-gateway-migrate-job.yaml", "04-gateway-deployment.yaml", "05-gateway-service.yaml",
+        "06-gateway-ingress.yaml",
+    ]
+    by_kind = {}
+    for path in files:
+        doc = yaml.safe_load(path.read_text())
+        assert isinstance(doc, dict) and "kind" in doc
+        by_kind[doc["kind"]] = doc
+    assert set(by_kind) == {"Namespace", "ConfigMap", "Secret", "Job", "Deployment", "Service", "Ingress"}
+    deployment = by_kind["Deployment"]
+    pod = deployment["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    env = {item["name"]: item.get("value") for item in container["env"]}
+    assert env["WORKERS"] == "1" and env["RUN_MIGRATIONS"] == "0"
+    assert container["readinessProbe"]["httpGet"]["path"] == "/readyz"
+    assert container["livenessProbe"]["httpGet"]["path"] == "/livez"
+    assert deployment["spec"]["template"]["spec"]["securityContext"]["runAsNonRoot"] is True
+    job = by_kind["Job"]
+    assert "aerich upgrade" in job["spec"]["template"]["spec"]["containers"][0]["command"][2]
+    assert not any(claim["mountPath"] in {"/data", "/var/lib/mysql", "/data/redis"} for claim in container["volumeMounts"])

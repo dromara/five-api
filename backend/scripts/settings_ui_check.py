@@ -1,5 +1,4 @@
 """Browser verification of scoped saves, grouped accounts and responsive settings."""
-from pathlib import Path
 from playwright.async_api import expect
 
 
@@ -33,13 +32,15 @@ async def verify_settings(page, base, platform_key_ids):
     await expect(save).to_be_disabled()
     retention = general.get_by_role("spinbutton").first
     original_days = await retention.input_value()
-    await retention.fill(str(int(original_days) + 1)); await retention.press("Tab")
+    await retention.fill(str(int(original_days) + 1))
+    await retention.press("Tab")
     await expect(save).to_be_enabled()
     await page.locator("#tab-routing").click()
     routing = page.locator("#pane-routing")
     ttl = routing.get_by_role("spinbutton").first
     original_ttl = await ttl.input_value()
-    await ttl.fill(str(int(original_ttl) + 60)); await ttl.press("Tab")
+    await ttl.fill(str(int(original_ttl) + 60))
+    await ttl.press("Tab")
     await expect(routing.get_by_role("button", name="Save routing settings", exact=True)).to_be_enabled()
     assert not await routing.locator(".el-collapse-item__content").first.is_visible()
     await page.locator("#tab-general").click()
@@ -53,12 +54,14 @@ async def verify_settings(page, base, platform_key_ids):
         await expect(save).to_be_disabled()
         await page.locator("#tab-routing").click()
         await expect(ttl).to_have_value(str(int(original_ttl) + 60))
-        await ttl.fill(original_ttl); await ttl.press("Tab")
+        await ttl.fill(original_ttl)
+        await ttl.press("Tab")
         await expect(routing.get_by_role("button", name="Save routing settings", exact=True)).to_be_disabled()
         await page.screenshot(path="/tmp/five-settings-routing.png", full_page=True)
     finally:
         await page.locator("#tab-general").click()
-        await retention.fill(original_days); await retention.press("Tab")
+        await retention.fill(original_days)
+        await retention.press("Tab")
         async with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "PUT"):
             await save.click()
     await page.screenshot(path="/tmp/five-settings-general.png", full_page=True)

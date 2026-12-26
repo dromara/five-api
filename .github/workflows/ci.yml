@@ -25,6 +25,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt pip-audit
+      - run: ruff check app scripts tests
       - run: pytest -q -m "not integration and not load" --cov=app --cov-report=xml --cov-report=term --cov-fail-under=75 --junitxml=junit.xml
       - run: pip-audit -r requirements.txt --progress-spinner off
       - run: python scripts/release_check.py

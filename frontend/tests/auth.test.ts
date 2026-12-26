@@ -49,3 +49,26 @@ describe('auth store', () => {
     expect(localStorage.getItem('signed_in')).toBeNull()
   })
 })
+
+describe('auth store change password', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    logout.mockReset()
+    me.mockReset()
+    logout.mockResolvedValue(undefined)
+  })
+
+  it('clears the forced password-change flag after success', async () => {
+    const { useAuthStore } = await import('@/stores/auth')
+    const auth = useAuthStore()
+    auth.mustChangePassword = true
+    const changePassword = vi.fn().mockResolvedValue({})
+    const authApi = (await import('@/api/auth')).authApi as unknown as { changePassword: typeof changePassword }
+    authApi.changePassword = changePassword
+    await auth.changePassword('old-pass', 'New-Password-9')
+    expect(changePassword).toHaveBeenCalledWith('old-pass', 'New-Password-9')
+    expect(auth.mustChangePassword).toBe(false)
+    expect(auth.signedIn).toBe(true)
+  })
+})

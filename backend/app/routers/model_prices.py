@@ -1,6 +1,5 @@
 import json
 import logging
-from decimal import Decimal
 
 from app.services.management_events import audit_mutation
 from fastapi import APIRouter, Depends, HTTPException, Query, status

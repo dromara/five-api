@@ -3,7 +3,6 @@ from fastapi import HTTPException
 from app.models import APIKey, ModelGroup
 from app.services.auth import key_tenant
 from app.services.quota import check_quota, exhausted
-from app.services.rate_limit import RPMExceeded, rate_limiter
 
 
 def openai_error(status_code: int, error_type: str, code: str, message: str):

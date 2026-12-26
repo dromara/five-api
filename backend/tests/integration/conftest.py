@@ -94,7 +94,10 @@ async def setup_db(monkeypatch):
     from app.services.alerts import clear_alert_cache
     from app.services.content_filter import clear_filter_cache
     from app.services.settlements import _unsaved
-    clear_settings_cache(); clear_alert_cache(); clear_filter_cache(); _unsaved.clear()
+    clear_settings_cache()
+    clear_alert_cache()
+    clear_filter_cache()
+    _unsaved.clear()
     await Tortoise.init(config=config)
     await Tortoise.generate_schemas()
     yield

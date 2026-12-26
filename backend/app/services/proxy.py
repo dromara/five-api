@@ -320,7 +320,6 @@ async def _bill_and_log(
             await budget.finish(budget.estimated_tokens)
             await idempotency.settle(charged=True)
         return
-    extra_usage = {}
     has_usage = any((prompt_tokens, completion_tokens, cached_tokens, cache_write_tokens, request_units))
     if budget is None and not has_usage:
         await save_request_log(**payload)

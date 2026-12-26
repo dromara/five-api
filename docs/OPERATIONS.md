@@ -28,6 +28,17 @@
 - `/livez` 只表示进程在听，镜像探针和 Kubernetes liveness 用它。`/readyz` 与 `/healthz` 相同，检查 MySQL 和 Redis，给 readiness 用。依赖抖动时不要用 `/healthz` 做存活探针，否则会被误杀重启。镜像探针 4 秒超时。
 - Compose 给网关 40 秒退出时间，Uvicorn 请求排空上限 30 秒，再处理后台收尾。未完成的账务记录由下次启动恢复。
 
+### Kubernetes
+
+`deploy/k8s/` 提供直接 `kubectl apply` 的 YAML，不依赖 kustomize 或 Helm：`00-namespace.yaml` 建命名空间，`01-gateway-config.yaml` 是 ConfigMap（外部 MySQL 地址、`FORWARDED_ALLOW_IPS` 等），`02-gateway-secret.example.yaml` 示例 Secret 字段，`03-gateway-migrate-job.yaml` 是独立迁移 Job，`04-gateway-deployment.yaml` 启动多副本网关（`WORKERS=1`、`RUN_MIGRATIONS=0`），`05-gateway-service.yaml` 和 `06-gateway-ingress.yaml` 暴露 HTTP。
+
+- MySQL 8 和 Redis 7 默认使用外部托管服务（Kubernetes 外或集群外），不随网关一起部署；Redis 必须开启 `appendonly yes` 并每秒刷盘。
+- 所有 Pod 共享同一个 `SECRET_KEY` 和 `ENCRYPTION_KEY`（从 Secret 注入），否则登录令牌无法跨副本校验；`FORWARDED_ALLOW_IPS` 填 Ingress 控制器 Pod/节点网段，禁止 `*`。
+- 升级时先更新迁移 Job 和 Deployment 的镜像标签，重跑 Job 完成 `aerich upgrade`，再滚动 Deployment；Job 完成后可删除，`ttlSecondsAfterFinished` 自动清理。
+- 探针：`/livez` 存活、`/readyz` 就绪（检查 MySQL 和 Redis）；`terminationGracePeriodSeconds` 45 秒，配合 `preStop` 的 10 秒等待排空流式请求。
+- 每个 Pod 独立挂载 `/tmp` `emptyDir` 供 `PROMETHEUS_MULTIPROC_DIR` 使用；Prometheus 抓取 `/metrics` 时按「系统设置」里的令牌带 Bearer。
+- 完整步骤见 [deploy/k8s/README.md](../deploy/k8s/README.md)。
+
 ## 网络
 
 网关前面有反向代理或负载均衡时，只把这些受控来源写入 `FORWARDED_ALLOW_IPS`，不能使用 `*`，否则客户端可伪造来源 IP 绕过 Key 的 IP 白名单。Compose 部署时在 gateway 的 environment 里添加 `FORWARDED_ALLOW_IPS`；本机反代经发布端口到达容器的来源是 Compose 网络的网关地址（`docker network inspect five-api_default` 查看），不是 127.0.0.1。代理需关闭响应缓冲，读取超时不低于 600 秒以支持流式响应。

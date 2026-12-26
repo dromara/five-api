@@ -19,17 +19,6 @@ UNAUDITED = {
     ("POST", "/api/channels/{channel_id}/recover"),
     ("POST", "/api/channels/{channel_id}/fetch-models"),
     ("POST", "/api/settings/alerts/test"),
-    ("PUT", "/api/security/secret-scan"),
-    ("PUT", "/api/security/inference-audit"),
-    ("PUT", "/api/security/ai-audit"),
-    ("PUT", "/api/security"),
-    ("POST", "/api/security/keywords"),
-    ("PUT", "/api/security/keywords/{keyword_id}"),
-    ("DELETE", "/api/security/keywords/{keyword_id}"),
-    ("POST", "/api/model-groups"),
-    ("PUT", "/api/model-groups/{group_id}"),
-    ("DELETE", "/api/model-groups/{group_id}"),
-    ("POST", "/api/audit/review"),
 }
 
 

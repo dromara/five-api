@@ -196,7 +196,6 @@ class Motion:
         transform="translate(270 400)" and then spun with a rotate animation loses its translate and flies to the corner.
         """
         parent = self.drawing.parents.get(element)
-        to_parent = lambda point: point  # SMIL coordinates are already in the parent's space
         out: list[tuple[tuple, bool, str, float, tuple]] = []
         for owner, node in self.smil:
             if owner is not element or geo.local(node.tag) != "animatetransform":
@@ -502,7 +501,10 @@ def _hsv(color: str):
 def _paints(element) -> tuple[str, str]:
     """(fill, stroke) of an element, from its style or attributes ('' when absent)."""
     style = element.attrib.get("style", "")
-    pick = lambda name: ((re.search(rf"{name}\s*:\s*([^;]+)", style) or [None, element.attrib.get(name, "")])[1] or "").strip()
+
+    def pick(name):
+        return ((re.search(rf"{name}\s*:\s*([^;]+)", style) or [None, element.attrib.get(name, "")])[1] or "").strip()
+
     return pick("fill"), pick("stroke")
 
 
@@ -524,7 +526,9 @@ def _stroke_like(shape) -> bool:
 def _endpoints(drawing: geo.Drawing, shape) -> list[tuple[float, float]]:
     m = drawing.matrices.get(shape.element, geo.IDENTITY)
     a = shape.element.attrib
-    nums = lambda name: (geo.numbers(a.get(name, ""))[:1] or [0.0])[0]
+
+    def nums(name):
+        return (geo.numbers(a.get(name, ""))[:1] or [0.0])[0]
     if shape.tag == "line":
         points = [(nums("x1"), nums("y1")), (nums("x2"), nums("y2"))]
     elif shape.tag in ("polyline", "polygon"):
@@ -561,7 +565,7 @@ class Parts:
         self.neck, self.beak, self.legs, self.wings, self.bird = [], [], [], [], []
         if not self.rear:
             return
-        d, rear, front = self.d, self.rear.box, self.front.box
+        rear, front = self.rear.box, self.front.box
         self.span = max(front.cx - rear.cx, 1e-6)
         self.hub_y = (rear.cy + front.cy) / 2
         self._frame(rest)
@@ -582,7 +586,9 @@ class Parts:
         """Tubes: strokes with an end at a hub, plus strokes of the same colour joined to them end to end."""
         d, hubs = self.d, [(w.box.cx, w.box.cy) for w in self.wheels]
         ends = {id(s): self.drawing and _endpoints(self.drawing, s) for s in rest if _stroke_like(s)}
-        near = lambda p, q, r: math.hypot(p[0] - q[0], p[1] - q[1]) <= r
+
+        def near(p, q, r):
+            return math.hypot(p[0] - q[0], p[1] - q[1]) <= r
         seeds = [s for s in rest if id(s) in ends and any(near(p, h, 0.22 * d) for p in ends[id(s)] for h in hubs)
                  or (_stroke_like(s) and any(_pad(s.box, 0.05 * d).x0 <= h[0] <= s.box.x1 + 0.05 * d and s.box.y0 - 0.05 * d <= h[1] <= s.box.y1 + 0.05 * d
                                               and s.box.w >= 0.5 * d for h in hubs) and s.tag == "path")]
@@ -591,7 +597,9 @@ class Parts:
         colours = [_rgb(_paints(s.element)[1] or _ink(s.element)) for s in seeds]
         colours = [c for c in colours if c]
         frame = colours[0] if colours else None
-        same = lambda s: frame is None or (lambda c: c is None or sum(abs(x - y) for x, y in zip(c, frame)) < 0.45)(_rgb(_paints(s.element)[1] or _ink(s.element)))
+        def same(s):
+            colour = _rgb(_paints(s.element)[1] or _ink(s.element))
+            return frame is None or colour is None or sum(abs(x - y) for x, y in zip(colour, frame)) < 0.45
         self.tubes = [s for s in seeds if same(s)] or seeds
         grown = True
         while grown:
@@ -608,7 +616,9 @@ class Parts:
         """Saddle, handlebar and pedals: small parts that belong to the bicycle because they attach to its frame."""
         d, rear, front = self.d, self.rear.box, self.front.box
         tube_boxes = [t.box for t in self.tubes]
-        on_frame = lambda b, slack=0.07: any(_gap(b, t) <= slack * d for t in tube_boxes)
+
+        def on_frame(b, slack=0.07):
+            return any(_gap(b, t) <= slack * d for t in tube_boxes)
         for s in rest:
             b = s.box
             if b.w > 1.2 * d or b.h > 1.2 * d or b.area < 1.0:
@@ -644,7 +654,9 @@ class Parts:
             for s in list(free):
                 reach = 0.04 * d if current is self.body else 0.1 * d
                 if _gap(current.box, s.box) <= reach and not (s.box.cy > self.hub_y + 0.1 * d):
-                    cluster.append(s); frontier.append(s); free.remove(s)
+                    cluster.append(s)
+                    frontier.append(s)
+                    free.remove(s)
         self.bird = cluster
         body = self.body.box
         candidates = [s for s in cluster if s is not self.body and 0.55 <= (s.box.w / s.box.h if s.box.h else 0) <= 1.9
@@ -661,7 +673,10 @@ class Parts:
             self.neck = [s for s in others if id(s) not in taken and _gap(s.box, h) <= 0.2 * h.w and _gap(s.box, body) <= 0.2 * body.w
                          and max(s.box.w, s.box.h) >= 1.3 * min(s.box.w, s.box.h) and s.box.cy < body.cy and not (s.box.w < 0.12 * h.w and s.box.h < 0.12 * h.w)]
             others = [s for s in others if id(s) not in taken and s not in self.neck]
-        eye = lambda s: self.head is not None and s.tag in ("circle", "ellipse") and s.box.area <= 0.2 * self.head.box.area and _gap(s.box, self.head.box) == 0
+        def eye(s):
+            return (self.head is not None and s.tag in ("circle", "ellipse")
+                    and s.box.area <= 0.2 * self.head.box.area and _gap(s.box, self.head.box) == 0)
+
         others = [s for s in others if not eye(s)]
         for s in others:
             b = s.box
@@ -859,7 +874,6 @@ def score_svg(svg: str | None, note: str = "") -> list[dict]:
 
     # While the animation runs, does anything that should stay put end up somewhere else? This is the real SVG hazard: a
     # transform animation replaces the element's own transform, so a group placed with translate() jumps to the corner.
-    wheel_set = set().union(*(w.covers for w in wheels)) if wheels else set()
     wheel_parts = [[sh for sh in parts.wheel_shapes if Parts._in_wheel(sh, w)] for w in wheels] if two else []
     drift_wheel = max((motion.shape_drift(sh) for group in wheel_parts for sh in group), default=0.0)
     # The bird may bob and the bicycle may rock a little; a body that leaves the saddle by most of a wheel has left the bicycle.

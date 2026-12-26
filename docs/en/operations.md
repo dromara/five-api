@@ -33,6 +33,10 @@ The image runs `uvicorn --workers N`, N being the container's CPU count up to 8;
 - Each worker has its own MySQL pool, `200 / WORKERS` by default (clamped to 10–50), configurable with `MYSQL_POOL_SIZE`. Size MySQL's `max_connections` accordingly.
 - `/metrics` aggregates all workers (`PROMETHEUS_MULTIPROC_DIR` is set in the image).
 
+### Kubernetes
+
+The YAML under `deploy/k8s/` applies with plain `kubectl apply` (no kustomize or Helm): namespace, ConfigMap for external MySQL and ingress settings, a Secret schema example, a one-shot migration Job, a multi-replica gateway Deployment (`WORKERS=1`, `RUN_MIGRATIONS=0`), Service and Ingress. MySQL 8 and Redis 7 are external managed services by default (Redis must enable AOF persistence), not deployed alongside the gateway. All pods share one `SECRET_KEY` and `ENCRYPTION_KEY` through a Secret; `FORWARDED_ALLOW_IPS` must be the ingress controller source range, never `*`. Upgrade by updating the image tag on the Job and Deployment, rerunning the Job, then rolling the Deployment. See `deploy/k8s/README.md`.
+
 ## Secrets
 
 | Setting | Purpose |

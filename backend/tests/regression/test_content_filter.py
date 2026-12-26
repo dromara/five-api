@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.models import APIKey, Channel, ModelPrice, RequestLog, Tenant, SecurityKeyword, User
+from app.models import APIKey, Channel, ManagementEvent, ModelPrice, RequestLog, Tenant, SecurityKeyword, User
 from app.services.auth import create_access_token, hash_api_key, hash_password
 from app.services.content_filter import ResponseScanner, match_secret, request_text
 from app.services.settings_service import (
@@ -345,3 +345,88 @@ async def test_security_writes_require_more_than_read(client):
     current = await client.get("/api/security", headers=admin_headers)
     assert current.json()["secret_scan_enabled"] is True
     assert current.json()["ai_audit"]["model"] == "deepseek-v4-flash"
+
+
+async def test_response_keyword_marks_the_reply_without_matching_the_request(client):
+    await SecurityKeyword.create(keyword="internal codename", keyword_key="internal codename", direction="response")
+    await set_keyword_filter_enabled(True)
+    channel, raw_key = await _ready_key()
+    provider = _provider("the internal codename is Atlas")
+    resp = await _post(client, channel, provider, raw_key, "please list the names")
+    assert resp.status_code == 200
+    assert "internal codename" in resp.text
+    log = await RequestLog.get(request_id=resp.headers["x-request-id"])
+    assert log.security_hit == "internal codename"
+
+
+async def test_request_only_keyword_still_does_not_match_the_reply(client):
+    await SecurityKeyword.create(keyword="Project Atlas", keyword_key="project atlas", direction="request")
+    await set_keyword_filter_enabled(True)
+    channel, raw_key = await _ready_key()
+    provider = _provider("Project Atlas")
+    resp = await _post(client, channel, provider, raw_key, "hello")
+    assert resp.status_code == 200
+    log = await RequestLog.get(request_id=resp.headers["x-request-id"])
+    assert log.security_hit == ""
+
+
+async def test_both_direction_keyword_matches_request_and_reply(client):
+    await SecurityKeyword.create(keyword="Project Atlas", keyword_key="project atlas", direction="both")
+    await set_keyword_filter_enabled(True)
+    channel, raw_key = await _ready_key()
+    provider = _provider("Project Atlas")
+    resp = await _post(client, channel, provider, raw_key, "about Project Atlas")
+    assert resp.status_code == 200
+    log = await RequestLog.get(request_id=resp.headers["x-request-id"])
+    assert "project atlas" in log.security_hit
+
+
+async def test_response_keyword_is_found_in_a_stream(client):
+    await SecurityKeyword.create(keyword="Project Atlas", keyword_key="project atlas", direction="response")
+    await set_keyword_filter_enabled(True)
+    channel, raw_key = await _ready_key()
+    provider = AsyncMock()
+    provider.client = None
+
+    async def stream(body, endpoint):
+        yield 'data: {"choices":[{"index":0,"delta":{"content":"Project Atlas"}}]}\n\n'
+        yield 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+        yield 'data: [DONE]\n\n'
+
+    provider.send_stream = stream
+    provider.apply_model_mapping = lambda model: model
+    provider.close = AsyncMock()
+    with patch("app.services.routing.resolve_candidates", return_value=[(channel, lambda _: provider)]):
+        resp = await client.post(
+            "/v1/chat/completions",
+            json={"model": "gpt-4o", "stream": True,
+                  "messages": [{"role": "user", "content": "hello"}]},
+            headers=auth_header(raw_key),
+        )
+    assert resp.status_code == 200, resp.text
+    log = await RequestLog.get(request_id=resp.headers["x-request-id"])
+    assert log.security_hit == "project atlas"
+
+
+async def test_security_writes_record_management_events(client, admin_token):
+    headers = auth_header(admin_token)
+    for method, path, body in (
+        ("put", "/api/security", {"enabled": True}),
+        ("put", "/api/security/secret-scan", {"enabled": True}),
+        ("put", "/api/security/inference-audit", {"enabled": True}),
+        ("put", "/api/security/ai-audit", {"enabled": False, "model": "deepseek-v4-flash"}),
+    ):
+        response = await client.request(method, path, json=body, headers=headers)
+        assert response.status_code == 200, path
+    created = await client.post("/api/security/keywords", json={"keyword": "internal codename"},
+                                headers=headers)
+    assert created.status_code == 201
+    keyword_id = created.json()["id"]
+    assert (await client.put(f"/api/security/keywords/{keyword_id}", json={"is_enabled": False},
+                             headers=headers)).status_code == 200
+    assert (await client.delete(f"/api/security/keywords/{keyword_id}", headers=headers)).status_code == 200
+    actions = set(await ManagementEvent.filter(action__startswith="security.").values_list("action", flat=True))
+    assert actions == {
+        "security.update", "security.secret_scan", "security.inference_audit", "security.ai_audit",
+        "security.keyword.create", "security.keyword.update", "security.keyword.delete",
+    }

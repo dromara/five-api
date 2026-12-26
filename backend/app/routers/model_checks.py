@@ -1,4 +1,3 @@
-import anyio
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -12,7 +11,7 @@ from app.schemas.user import StrictModel
 from app.services.auth import require_platform_admin
 from app.services.concurrency import ConcurrencyExceeded
 from app.services.management_events import record_event
-from app.services.model_checks import PROBE_FIELDS, run_probe, probe_response, supports_capability
+from app.services.model_checks import PROBE_FIELDS, run_probe, probe_response
 from app.services.rate_limit import allow_request
 from app.services.model_monitor import probe_slot, scheduler_status, supports_health
 from app.services.settings_service import gateway_config, patch_gateway_config
@@ -32,8 +31,6 @@ async def check_model(body: ProbeRequest, actor: User = Depends(require_platform
     if channel is None or body.model not in (channel.models or []):
         raise HTTPException(404, "Channel model not found")
     actual = (channel.model_mapping or {}).get(body.model, body.model)
-    if body.kind == "capability" and not supports_capability(actual):
-        raise HTTPException(422, "Capability checks currently support GPT and Claude text models")
     if not supports_health(actual):
         raise HTTPException(422, "Synthetic probes currently support text generation models")
     redis = await dependencies.get_redis()

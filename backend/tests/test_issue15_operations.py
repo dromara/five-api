@@ -152,3 +152,22 @@ async def test_recovered_channel_returns_gradually_and_relapses_at_once(client, 
     assert not await channel_health.is_channel_healthy(first.id)
     await channel_health.force_recover(first.id)
     assert (await channel_health.healthy_channels([first.id]))[first.id] == 1.0
+
+
+async def test_rejected_requests_do_not_create_model_label_series():
+    from prometheus_client import generate_latest
+    from app.models import RequestLog
+    from app.services.logging_service import _record_metrics
+
+    _record_metrics(RequestLog(request_id="rejected-label", api_key_id=1, tenant_id=1,
+                               model_requested="attacker-supplied-model", channel_id=None,
+                               status_code=400, endpoint="/v1/chat/completions", latency_ms=2))
+    text = generate_latest().decode()
+    assert 'model="attacker-supplied-model"' not in text
+    assert 'five_requests_total{channel="",endpoint="/v1/chat/completions",model="unknown"' in text
+
+    _record_metrics(RequestLog(request_id="served-label", api_key_id=1, tenant_id=1,
+                               model_requested="gpt-4o", model_actual="gpt-4o", channel_id=1,
+                               channel_name="up", provider="openai", status_code=200,
+                               endpoint="/v1/chat/completions", latency_ms=5))
+    assert 'five_requests_total{channel="up",endpoint="/v1/chat/completions",model="gpt-4o"' in generate_latest().decode()

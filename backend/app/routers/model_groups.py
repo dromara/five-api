@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.models import APIKey, User, ModelGroup
 from app.schemas.model_group import ModelGroupCreate, ModelGroupResponse, ModelGroupUpdate
 from app.services.auth import require_platform_admin
+from app.services.management_events import audit_mutation
 
 router = APIRouter(prefix="/api/model-groups", tags=["model-groups"])
 
@@ -35,7 +36,8 @@ async def list_all_model_groups(_: User = Depends(require_platform_admin)):
 
 
 @router.post("", response_model=ModelGroupResponse, status_code=status.HTTP_201_CREATED)
-async def create_model_group(body: ModelGroupCreate, _: User = Depends(require_platform_admin)):
+@audit_mutation("model_group.create")
+async def create_model_group(body: ModelGroupCreate, actor: User = Depends(require_platform_admin)):
     existing = await ModelGroup.get_or_none(name=body.name)
     if existing:
         raise HTTPException(status_code=409, detail=f"Model group '{body.name}' already exists")
@@ -52,7 +54,8 @@ async def get_model_group(group_id: int, _: User = Depends(require_platform_admi
 
 
 @router.put("/{group_id}", response_model=ModelGroupResponse)
-async def update_model_group(group_id: int, body: ModelGroupUpdate, _: User = Depends(require_platform_admin)):
+@audit_mutation("model_group.update")
+async def update_model_group(group_id: int, body: ModelGroupUpdate, actor: User = Depends(require_platform_admin)):
     g = await ModelGroup.get_or_none(id=group_id)
     if g is None:
         raise HTTPException(status_code=404, detail="Model group not found")
@@ -68,7 +71,8 @@ async def update_model_group(group_id: int, body: ModelGroupUpdate, _: User = De
 
 
 @router.delete("/{group_id}")
-async def delete_model_group(group_id: int, _: User = Depends(require_platform_admin)):
+@audit_mutation("model_group.delete")
+async def delete_model_group(group_id: int, actor: User = Depends(require_platform_admin)):
     key_count = await APIKey.filter(model_group_id=group_id).count()
     if key_count:
         raise HTTPException(

@@ -154,8 +154,10 @@ async def observe_request_logs(logs: list[RequestLog]) -> None:
 
 
 def _record_metrics(log: RequestLog) -> None:
+    # Rejected requests never reached a channel, so their model name is client input; keep it out of labels.
+    model = (log.model_actual or log.model_requested) if log.channel_id else "unknown"
     record_request_metrics(
-        model=log.model_actual or log.model_requested, provider=log.provider,
+        model=model, provider=log.provider,
         channel_name=log.channel_name, status_code=log.status_code, endpoint=log.endpoint,
         prompt_tokens=log.prompt_tokens, completion_tokens=log.completion_tokens,
         cached_tokens=log.cached_tokens, cost=float(log.cost), latency_seconds=log.latency_ms / 1000.0,

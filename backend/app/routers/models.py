@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
-from tortoise.functions import Max
 
-from app.models import User, Channel, ModelProbe
+from app.models import User, Channel
 from app.providers.registry import channel_protocols
 from app.services.auth import require_platform_admin
 from app.services.billing_quotes import quote_names, pick_quote, price_rows, effective_prices

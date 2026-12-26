@@ -84,4 +84,4 @@ The two degradation checks are off by default and cost real upstream tokens when
 
 ## Deployment shape
 
-One gateway image plus MySQL 8 and Redis 7. The gateway runs Uvicorn with N workers (the container's CPU count, at most 8) and is stateless: rebuild it at any time. All workers share one `SECRET_KEY`, one MySQL database and one Redis. Redis persistence (AOF, every second) is required: losing it loses charges that were queued but not yet written.
+One gateway image plus MySQL 8 and Redis 7. On Compose the gateway runs Uvicorn with N workers (the container's CPU count, at most 8); on Kubernetes it runs one worker per replica (`RUN_MIGRATIONS=0`, migrations in a separate Job) and scales by replica count. The gateway is stateless: rebuild it at any time. All workers share one `SECRET_KEY`, one MySQL database and one Redis. Redis persistence (AOF, every second) is required: losing it loses charges that were queued but not yet written.

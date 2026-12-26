@@ -111,7 +111,8 @@ def path_points(d: str) -> list[tuple[float, float]]:
 
 def _shape_points(element, tag):
     a = element.attrib
-    f = lambda name, default=0.0: (numbers(a.get(name, ""))[:1] or [default])[0]
+    def f(name, default=0.0):
+        return (numbers(a.get(name, ""))[:1] or [default])[0]
     if tag == "circle":
         cx, cy, r = f("cx"), f("cy"), f("r")
         return [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in (k * math.pi / 12 for k in range(24))]

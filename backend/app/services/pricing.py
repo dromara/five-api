@@ -95,10 +95,3 @@ def estimate_request_tokens(
     )
     input_tokens = max(1, count_text_tokens(text_parts))
     return input_tokens, output
-
-
-def _is_blob(text: str) -> bool:
-    if len(text) < _BLOB_MIN_CHARS:
-        return False
-    head = text[:_BLOB_MIN_CHARS]
-    return head.startswith("data:") or _BASE64.fullmatch(head) is not None

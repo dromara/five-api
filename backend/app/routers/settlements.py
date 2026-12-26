@@ -1,5 +1,4 @@
 import logging
-from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,7 +9,7 @@ from app.models import APIKey, Settlement, Tenant, User
 from app.schemas.user import StrictModel
 from app.services.auth import require_platform_admin
 from app.services.management_events import record_event
-from app.services import fast_billing, settlements
+from app.services import fast_billing
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/settlements", tags=["accounting recovery"])

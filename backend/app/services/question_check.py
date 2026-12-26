@@ -228,7 +228,8 @@ def _logic_grid(rng: random.Random):
     """
     perms = list(itertools.permutations(range(4)))
     everything = list(itertools.product(perms, repeat=3))
-    name = lambda k, v: SUBJECT[KINDS[k]].format(ZEBRA[KINDS[k]][v])
+    def name(k, v):
+        return SUBJECT[KINDS[k]].format(ZEBRA[KINDS[k]][v])
     for _ in range(100):
         truth = tuple(rng.choice(perms) for _ in KINDS)
         pool: list[tuple[str, Callable]] = []

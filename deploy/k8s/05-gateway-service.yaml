@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: five-api
+  namespace: five-api
+  labels:
+    app.kubernetes.io/name: five-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: five-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

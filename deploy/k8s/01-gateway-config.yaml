@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: five-api-config
+  namespace: five-api
+data:
+  # Point to your external managed MySQL 8 and Redis 7 services.
+  MYSQL_HOST: "mysql.example.com"
+  MYSQL_USER: "five"
+  MYSQL_DATABASE: "five_api"
+  INIT_ADMIN_USERNAME: "admin"
+  # Set to the ingress-controller pod or node CIDR; never "*".
+  FORWARDED_ALLOW_IPS: "10.0.0.0/8"
+  # Optional: API_DOCS "true" exposes /docs, /redoc and /openapi.json.
+  API_DOCS: "false"

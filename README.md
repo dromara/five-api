@@ -37,7 +37,7 @@ Five API 是一个多租户 AI 网关。你接入 OpenAI、Claude、Gemini、Dee
 
 | | 特点 | 说明 |
 | --- | --- | --- |
-| 🪶 | **轻量** | 一个镜像加 MySQL、Redis，`./service.sh deploy` 一条命令起来；控制台内置，不依赖 Kubernetes 或 Helm；只有平台管理员和租户两种固定角色，没有复杂的权限模型 |
+| 🪶 | **轻量** | 一个镜像加 MySQL、Redis，`./service.sh deploy` 一条命令起来；也可以用 `deploy/k8s/` 里的 YAML 直接上 Kubernetes 多副本，MySQL、Redis 用外部托管；控制台内置，只有平台管理员和租户两种固定角色，没有复杂的权限模型 |
 | 🔀 | **原生透传** | OpenAI、Anthropic 协议原样转发，不做协议互转，`tool_use`、thinking、流式和缓存用量与上游一致；Claude Code、Codex 改一个地址即可接入 |
 | ⚡ | **高性能** | 同机每分钟 4.7–5.3 万次请求，真实渠道下首字只比直连慢 6–19 毫秒；花费进 Redis 队列后台批量入库，不在请求路径上加锁 |
 | 💰 | **额度与限流** | 租户、Key 两层额度，RPM、TPM、并发限制，5 小时 / 1 天 / 7 天滚动限额；还可按模型设本月美元上限。额度用尽直接拒绝，不偷换便宜模型 |
@@ -260,7 +260,7 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 
 对比依据 2026 年 10 月的公开文档和 Issue。new-api 的预扣行为见 `trust_quota_usd`，成本核算见 [#4933](https://github.com/QuantumNous/new-api/issues/4933)；LiteLLM 预算见[文档](https://docs.litellm.ai/docs/proxy/users)，缺价按 0 记账见[文档](https://docs.litellm.ai/docs/proxy/cost_tracking)。
 
-**适合选别的情况**：需要自助注册、在线支付、兑换码，选 new-api；需要 Bedrock、Vertex 等大量供应商或协议互转，选 LiteLLM；需要多台机器高可用或 SSO，Five API 目前不支持。
+**适合选别的情况**：需要自助注册、在线支付、兑换码，选 new-api；需要 Bedrock、Vertex 等大量供应商或协议互转，选 LiteLLM；需要动态角色、SSO 或 Helm 编排，Five API 目前不支持（Kubernetes 请用 `deploy/k8s/` 里的 YAML 多副本，外部 MySQL、Redis）。
 
 ## 性能
 
@@ -289,6 +289,10 @@ Cursor 需要公网 HTTPS 网关，尚未实测。完整说明和常见问题见
 | `API_DOCS` | `/docs`、`/redoc`、`/openapi.json` 默认关闭，设为 `true` 后打开 |
 
 存活探针用 `/livez`（只表示进程在听）；`/readyz` 与 `/healthz` 检查 MySQL 和 Redis，给就绪检查用。JSON 请求体默认上限 32 MB。
+
+### Kubernetes
+
+`deploy/k8s/` 提供直接 `kubectl apply` 的 YAML：网关 Deployment（`WORKERS=1`，按副本扩容）、Service、Ingress、独立迁移 Job 和 ConfigMap/Secret 示例。默认使用外部 MySQL 8、Redis 7（Redis 需开启持久化），不把数据库部署在同一个命名空间；迁移只跑一次，副本以 `RUN_MIGRATIONS=0` 启动，`SECRET_KEY`/`ENCRYPTION_KEY` 通过 Secret 共享。步骤和配置见 [deploy/k8s/README.md](deploy/k8s/README.md)。
 
 <details>
 <summary><b>正式上线前</b></summary>
@@ -325,6 +329,7 @@ cd backend && ../.venv/bin/pytest -q
 | `backend/app/providers/` | 上游适配 |
 | `backend/tests/` | 快测与连真实 MySQL、Redis 的集成测试 |
 | `frontend/src/` | 管理控制台 |
+| `deploy/k8s/` | Kubernetes 部署 YAML（网关多副本，外部 MySQL/Redis） |
 
 新贡献者可以从 [good first issue](https://github.com/dromara/five-api/labels/good%20first%20issue) 开始，测试环境与约定见 [贡献指南](CONTRIBUTING.md)。
 
@@ -335,7 +340,7 @@ cd backend && ../.venv/bin/pytest -q
 | 文档 | [在线文档](https://dromara.org/five-api/) · [使用指南](docs/USER_GUIDE.md) · [接入客户端](docs/CLIENTS.md) · [运维与升级](docs/OPERATIONS.md) · [设计说明](docs/DESIGN.md) · [压测报告](docs/BENCHMARK.md) |
 | 使用问题与想法 | [Issues](https://github.com/dromara/five-api/issues) |
 | 缺陷与功能建议 | [GitHub Issues](https://github.com/dromara/five-api/issues)，请附上版本、部署方式、复现步骤和脱敏日志 |
-| 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；先开一个不含敏感信息的 Issue 申请私下沟通 |
+| 安全问题 | 不要公开提交 Issue，也不要附带密钥、提示词或数据库内容；按 [SECURITY.md](SECURITY.md) 用 GitHub Security Advisories 私密报告，或用不含敏感信息的 Issue 申请私下沟通 |
 
 ## 一起共同开发
 

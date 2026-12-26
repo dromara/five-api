@@ -11,6 +11,7 @@ from app.services.ai_audit import (
     USER_CHARS,
 )
 from app.services.content_filter import clear_filter_cache
+from app.services.management_events import audit_mutation
 from app.services.settings_service import (
     ai_audit_config,
     inference_audit_enabled,
@@ -139,35 +140,40 @@ async def get_security(_: User = Depends(require_platform_admin)):
 
 
 @router.put("/secret-scan", response_model=SecretScanSettings)
-async def update_secret_scan(body: SecretScanSettings, _: User = Depends(require_platform_admin)):
+@audit_mutation("security.secret_scan")
+async def update_secret_scan(body: SecretScanSettings, actor: User = Depends(require_platform_admin)):
     enabled = await set_secret_scan_enabled(body.enabled)
     return SecretScanSettings(enabled=enabled)
 
 
 @router.put("/inference-audit", response_model=InferenceAuditSettings)
+@audit_mutation("security.inference_audit")
 async def update_inference_audit(
     body: InferenceAuditSettings,
-    _: User = Depends(require_platform_admin),
+    actor: User = Depends(require_platform_admin),
 ):
     enabled = await set_inference_audit_enabled(body.enabled)
     return InferenceAuditSettings(enabled=enabled)
 
 
 @router.put("/ai-audit", response_model=AiAuditView)
-async def update_ai_audit(body: AiAuditSettings, _: User = Depends(require_platform_admin)):
+@audit_mutation("security.ai_audit")
+async def update_ai_audit(body: AiAuditSettings, actor: User = Depends(require_platform_admin)):
     config = await set_ai_audit_config(enabled=body.enabled, model=body.model)
     return _ai_view(config)
 
 
 @router.put("", response_model=SecuritySettings)
-async def update_security(body: SecuritySettings, _: User = Depends(require_platform_admin)):
+@audit_mutation("security.update")
+async def update_security(body: SecuritySettings, actor: User = Depends(require_platform_admin)):
     enabled = await set_keyword_filter_enabled(body.enabled)
     clear_filter_cache()
     return SecuritySettings(enabled=enabled)
 
 
 @router.post("/keywords", response_model=KeywordItem, status_code=201)
-async def create_keyword(body: KeywordBody, _: User = Depends(require_platform_admin)):
+@audit_mutation("security.keyword.create")
+async def create_keyword(body: KeywordBody, actor: User = Depends(require_platform_admin)):
     if await SecurityKeyword.all().count() >= MAX_KEYWORDS:
         raise HTTPException(status_code=400, detail=f"At most {MAX_KEYWORDS} keywords")
     keyword_key = body.keyword.casefold()
@@ -183,10 +189,11 @@ async def create_keyword(body: KeywordBody, _: User = Depends(require_platform_a
 
 
 @router.put("/keywords/{keyword_id}", response_model=KeywordItem)
+@audit_mutation("security.keyword.update")
 async def update_keyword(
     keyword_id: int,
     body: KeywordUpdate,
-    _: User = Depends(require_platform_admin),
+    actor: User = Depends(require_platform_admin),
 ):
     row = await SecurityKeyword.get_or_none(id=keyword_id)
     if row is None:
@@ -201,7 +208,8 @@ async def update_keyword(
 
 
 @router.delete("/keywords/{keyword_id}")
-async def delete_keyword(keyword_id: int, _: User = Depends(require_platform_admin)):
+@audit_mutation("security.keyword.delete")
+async def delete_keyword(keyword_id: int, actor: User = Depends(require_platform_admin)):
     deleted = await SecurityKeyword.filter(id=keyword_id).delete()
     if not deleted:
         raise HTTPException(status_code=404, detail="Keyword not found")

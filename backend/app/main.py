@@ -150,7 +150,7 @@ def _mount_frontend(app: FastAPI) -> None:
 
 def create_app() -> FastAPI:
     docs = settings.API_DOCS
-    app = FastAPI(title="Five API Gateway", version="0.11.0", lifespan=lifespan,
+    app = FastAPI(title="Five API Gateway", version="0.12.0", lifespan=lifespan,
                   docs_url="/docs" if docs else None, redoc_url="/redoc" if docs else None,
                   openapi_url="/openapi.json" if docs else None)
     from app.services.protocol_errors import install_error_handlers

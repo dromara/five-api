@@ -3,8 +3,12 @@
 set -e
 
 python -m app.wait_for_services
-aerich upgrade
+# Kubernetes runs migrations once in a Job; replicas start with RUN_MIGRATIONS=0.
+if [ "${RUN_MIGRATIONS:-1}" != "0" ]; then
+    aerich upgrade
+fi
 
+# A Kubernetes Deployment sets WORKERS=1 and scales with replicas.
 if [ -z "${WORKERS:-}" ]; then
     WORKERS=$(nproc)
     if [ "$WORKERS" -gt 8 ]; then

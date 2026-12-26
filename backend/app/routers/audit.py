@@ -8,7 +8,7 @@ from app.services.ai_audit import MIN_CHARS, _mark, _verdict, build_excerpt, is_
 from app.services.audit import saved_transcript
 from app.services.content_filter import keyword_was_hit
 from app.services.auth import require_audit_reader, require_session
-from app.services.management_events import record_view
+from app.services.management_events import audit_mutation, record_view
 from app.services.redaction import secret_findings
 from app.utils.secrets import read_audit_body
 from app.services.settings_service import ai_audit_config
@@ -124,7 +124,8 @@ async def list_requests(
 
 
 @router.post("/review")
-async def review_requests(body: AuditReviewBody, _: User = Depends(require_audit_reader)):
+@audit_mutation("audit.review")
+async def review_requests(body: AuditReviewBody, actor: User = Depends(require_audit_reader)):
     config = await ai_audit_config()
     if not config["enabled"] or not config["model"]:
         raise HTTPException(status_code=400, detail="AI audit is off")

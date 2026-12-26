@@ -35,7 +35,7 @@ It is not a public relay: there is no self sign-up or online top-up, and account
 
 | | Feature | What it means |
 | --- | --- | --- |
-| 🪶 | **Lightweight** | One image plus MySQL and Redis, up with a single `./service.sh deploy`. The console is built in, no Kubernetes or Helm needed, and there are only two fixed roles, platform administrator and tenant |
+| 🪶 | **Lightweight** | One image plus MySQL and Redis, up with a single `./service.sh deploy`, or an explicit Deployment in `deploy/k8s/` with external managed MySQL and Redis. The console is built in and there are only two fixed roles, platform administrator and tenant |
 | 🔀 | **Native pass-through** | OpenAI and Anthropic requests are forwarded as they are, with no protocol translation, so `tool_use`, thinking, streaming and cache usage match the upstream. Claude Code and Codex connect by changing one URL |
 | ⚡ | **Fast** | 47,000–53,000 requests per minute on one host, and only 6–19 ms slower than a direct call to first token on a real channel. Charges go to a Redis queue and are written in batches, with no lock on the request path |
 | 💰 | **Budgets and rate limits** | Tenant and key budgets, RPM, TPM and concurrency limits, rolling 5-hour, 1-day and 7-day limits, and a monthly USD cap per model. A used-up budget refuses requests instead of switching to a cheaper model |
@@ -113,7 +113,7 @@ The benchmarks recompute every charge from the logged tokens and the price and r
 
 Based on public documentation and issues as of October 2026. For new-api's reservation see `trust_quota_usd`; for LiteLLM budgets see the [docs](https://docs.litellm.ai/docs/proxy/users) and zero-cost billing of unpriced models in [cost tracking](https://docs.litellm.ai/docs/proxy/cost_tracking).
 
-**When to choose something else**: for self sign-up, online payment or redeem codes, use new-api. For Bedrock, Vertex and many other providers or protocol translation, use LiteLLM. Multi-machine high availability and SSO are not supported by Five API yet.
+**When to choose something else**: for self sign-up, online payment or redeem codes, use new-api. For Bedrock, Vertex and many other providers or protocol translation, use LiteLLM. Dynamic roles, SSO and Helm packaging are not supported by Five API yet (use the plain YAML in `deploy/k8s/` with external managed MySQL and Redis for multiple replicas).
 
 ## Capabilities
 
@@ -229,6 +229,10 @@ All settings are written directly in `docker-compose.yml`; run `./service.sh dep
 | `API_DOCS` | `/docs`, `/redoc` and `/openapi.json` stay off unless this is `true` |
 
 Use `/livez` for liveness (the process is listening). `/readyz` and `/healthz` check MySQL and Redis and belong on readiness. JSON bodies default to 32 MB.
+
+### Kubernetes
+
+`deploy/k8s/` has plain `kubectl apply` YAML: the gateway Deployment (`WORKERS=1`, scale by replicas), Service, Ingress, a one-shot migration Job, and ConfigMap/Secret examples. By default MySQL 8 and Redis 7 are external (Redis must persist), not deployed in the namespace; migrations run once and replicas start with `RUN_MIGRATIONS=0`, with `SECRET_KEY` and `ENCRYPTION_KEY` shared through a Secret. See [deploy/k8s/README.md](deploy/k8s/README.md).
 
 For production:
 

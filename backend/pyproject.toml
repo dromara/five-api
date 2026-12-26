@@ -1,6 +1,6 @@
 [project]
 name = "five-api"
-version = "0.11.0"
+version = "0.12.0"
 description = "Simplified AI API Gateway"
 requires-python = ">=3.12"
 license = { text = "MIT" }
@@ -34,3 +34,15 @@ branch = false
 fail_under = 75
 show_missing = false
 skip_covered = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 140
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+# Tests import fixtures from other test modules and set env vars before imports.
+per-file-ignores = { "tests/**" = ["E402", "F401", "F811", "F841"] }
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

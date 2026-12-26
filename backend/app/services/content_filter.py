@@ -1,7 +1,7 @@
 """关键词和密钥只做日志标记，不中断请求，也不改写回复。
 
-关键词用字面量，只看请求。密钥扫描只用几条固定、线性的模式，请求和回复都看。
-规则缓存在进程内，避免每个请求都读库。
+关键词按 direction 分别匹配请求和回复（字面量、不区分大小写）；密钥扫描只用几条固定、
+线性的模式，请求和回复都看。规则缓存在进程内，避免每个请求都读库。
 """
 
 import json
@@ -85,13 +85,18 @@ async def load_filter_rules() -> FilterRules:
         return _cache[1]
     enabled = await keyword_filter_enabled()
     request_keywords: list[str] = []
+    response_keywords: list[str] = []
     if enabled:
-        rows = await SecurityKeyword.filter(is_enabled=True).only("keyword_key")
-        request_keywords.extend(row.keyword_key for row in rows)
+        rows = await SecurityKeyword.filter(is_enabled=True).only("keyword_key", "direction")
+        for row in rows:
+            if row.direction in ("request", "both"):
+                request_keywords.append(row.keyword_key)
+            if row.direction in ("response", "both"):
+                response_keywords.append(row.keyword_key)
     rules = FilterRules(
         enabled,
         tuple(request_keywords),
-        (),
+        tuple(response_keywords),
         await secret_scan_enabled(),
     )
     _cache = (now, rules)
@@ -178,9 +183,15 @@ async def collect_response_hits(response: Any, *, exempt: bool = False) -> list[
     if exempt:
         return []
     rules = await load_filter_rules()
-    if not rules.secret_scan:
+    if not rules.enabled and not rules.secret_scan:
         return []
-    return [label] if (label := match_secret(response_visible_text(response))) else []
+    text = response_visible_text(response)
+    hits: list[str] = []
+    if rules.enabled:
+        remember_hit(hits, _first_keyword(text, rules.response_keywords))
+    if rules.secret_scan:
+        remember_hit(hits, match_secret(text))
+    return hits
 
 
 async def open_response_scanner(*, exempt: bool = False) -> ResponseScanner | None:
