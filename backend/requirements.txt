@@ -21,6 +21,8 @@ prometheus-client==0.26.0
 # Tests (pytest -q)
 pytest==9.1.1
 pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+pytest-timeout==2.4.0
 respx==0.23.1
 aiosqlite==0.21.0
 openai==3.37.0
@@ -34,6 +36,7 @@ asyncclick==8.4.2.1
 cffi==2.1.0 ; platform_python_implementation != 'PyPy'
 click==8.4.2
 colorama==0.4.6 ; sys_platform == 'win32'
+coverage==7.18.0
 dictdiffer==0.10.0
 docstring-parser==0.18.0
 h11==0.16.0

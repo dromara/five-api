@@ -433,7 +433,8 @@ async def test_logs_list(client):
     resp = await client.get("/api/logs", headers=h)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["total"] >= 1
+    assert data["total"] == 1
+    assert data["items"][0]["request_id"] == "log-001"
     assert "cost" in data["items"][0]
 
 

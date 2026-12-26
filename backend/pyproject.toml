@@ -17,9 +17,20 @@ include = ["app*"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--strict-markers --strict-config --timeout=60"
+timeout_func_only = true
 markers = [
     "regression: protocol isolation, failover, billing, and admin behavior",
     "load: concurrent request and security-scan pressure",
     "integration: real MySQL, Redis and HTTP; requires an explicit disposable database",
     "queued_billing: keep charges in the spend queue instead of flushing each one as it is queued",
 ]
+
+[tool.coverage.run]
+source = ["app"]
+branch = false
+
+[tool.coverage.report]
+fail_under = 75
+show_missing = false
+skip_covered = true

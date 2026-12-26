@@ -55,7 +55,7 @@ class FakeRedis:
         return True
 
     async def eval(self, script, numkeys, *keys_and_args):
-        key = keys_and_args[0]
+        key = keys_and_args[0] if keys_and_args else ""
         args = keys_and_args[int(numkeys):]
         if "LPOP" in script and "RPUSH" in script:
             items = await self.lpop(key, int(args[0])) or []
@@ -131,7 +131,7 @@ class FakeRedis:
             return self._tpm_reserve(key, args)
         if "INCR" in script:
             return self._rpm(key, args)
-        return 1
+        raise AssertionError("FakeRedis has no handler for this unknown Lua script")
 
     def _quota_reserve(self, key, args):
         request_id, estimate, used, total, _ttl = args

@@ -58,6 +58,9 @@ backend/migrations/**/*.py[cod]
 *.sock
 .cache/
 .pytest_cache/
+.coverage
+coverage.xml
+junit.xml
 .mypy_cache/
 .ruff_cache/
 !backend/tests/data/
